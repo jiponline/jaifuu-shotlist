@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0e4a37">
+<title>JAIFUU Shot List</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app"><div class="loading" role="status">กำลังโหลด…</div></div>
+
+<dialog id="sheet" aria-labelledby="sheet-title">
+ <form method="dialog" class="sheet-in">
+  <h2 id="sheet-title">มอบช็อตให้</h2>
+  <p id="sheet-shot" class="sheet-shot"></p>
+  <div id="sheet-list" class="sheet-list"></div>
+  <button class="sheet-close" value="cancel">ปิด</button>
+ </form>
+</dialog>
+<dialog id="msheet" aria-labelledby="m-title">
+ <form class="sheet-in" id="mform">
+  <h2 id="m-title">จดเวลา <span id="m-time" class="m-time"></span></h2>
+  <p id="m-off" class="sheet-shot"></p>
+  <label class="fld"><span>เลข</span><input id="m-num" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="เช่น ลำดับเพลง เลขคลิป"></label>
+  <label class="fld"><span>โน้ต</span><input id="m-note" autocomplete="off" maxlength="200" placeholder="เช่น วงเด็ก คนปรบมือนาน"></label>
+  <label class="chk"><input type="checkbox" id="m-start"><span>นี่คือ<b>จุดเริ่มไลฟ์</b> ใช้นับเวลาในไฟล์ไลฟ์ของรายการถัดๆ ไป</span></label>
+  <div class="row-btn">
+   <button type="button" class="btn danger" data-mact="del">ลบ</button>
+   <button type="button" class="btn" data-mact="close">ปิด</button>
+   <button type="submit" class="btn primary">บันทึก</button>
+  </div>
+ </form>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- LIFF SDK v2: ใช้ edge path ที่อัปเดตเป็นเวอร์ชันล่าสุดของ v2 เสมอ (ต้อง 2.31.1 ขึ้นไป) -->
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -159,12 +159,12 @@ function join_(user, event) {
 function applyOps_(user, ops, event) {
   if (!Array.isArray(ops) || ops.length > MAX_OPS) return { ok: false, error: 'bad_request', message: 'ops ไม่ถูกต้อง' };
   const now = new Date();
-  const tsh = sheet_('ticks'), lsh = sheet_('log'), msh = sheet_('members');
+  const tsh = sheet_('ticks'), lsh = sheet_('log'), memSh = sheet_('members');
   const ticks = rows_(tsh, 'ticks');
   const index = {};
   ticks.forEach((r, i) => { index[r[0] + '|' + r[1]] = i; });
   const seen = new Set(lsh.getLastRow() > 1 ? lsh.getRange(2, 2, lsh.getLastRow() - 1, 1).getValues().map(r => String(r[0])) : []);
-  const mem = rows_(msh, 'members');
+  const mem = rows_(memSh, 'members');
   const applied = [], rejected = [], logRows = [], dirty = new Set(), touched = new Set([event]);
   const origLen = ticks.length;
   // แท็บ marks (จดเวลา) อ่านเฉพาะเมื่อมีรายการจดเวลา

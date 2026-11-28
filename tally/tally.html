@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14141f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>JAIFUU Tally</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500&display=swap">
+<style>
+/* ไฟแทลลี่ของตากล้อง
+   แบบปกติ: กรอบสีรอบขอบจอ + แถบบนสุด ตรงกลางเป็นรายการช็อตของงาน (ดูอย่างเดียว)
+   แบบเต็มจอ: ทั้งจอเป็นสีเดียว ใช้วางไว้ข้างจอกล้อง
+   ON AIR แดง · PREVIEW เขียว · ว่าง กรมท่า (สีแบรนด์ใจฟู) · หลุด เทาลายทาง */
+:root{--navy:#14141f;--navy2:#1f1f2d;--line:#333344;--ink:#fff;--mute:#b4b4c4;--air:#d7261e;--pvw:#16a34a;--fu:#ffc857;--edge:14px;--st:var(--navy2)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--navy);color:var(--ink);font:16px/1.45 Kanit,"Noto Sans Thai",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+body.air{--st:var(--air)} body.pvw{--st:var(--pvw)} body.idle{--st:#2b2b3a} body.lost{--st:#55556a}
+.hidden{display:none!important}
+
+/* เลือกกล้อง */
+#pick{padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left))}
+#pick h1{font-weight:500;font-size:26px;margin:8px 0 4px}
+#pick p{color:var(--mute);margin:0 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.cam{min-height:88px;border-radius:14px;border:1px solid var(--line);background:var(--navy2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.cam b{font:500 34px/1 Kanit,sans-serif}
+.cam span{color:var(--mute);font-size:14px}
+
+/* แบบปกติ: กรอบรอบจอ + แถบบน */
+#edge{position:fixed;inset:0;border:var(--edge) solid var(--st);pointer-events:none;z-index:20;transition:border-color .15s}
+body.idle #edge{border-width:4px}
+#bar{position:sticky;top:0;z-index:10;display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:4px 10px;padding:calc(var(--edge) + max(6px,env(safe-area-inset-top))) calc(var(--edge) + 10px) 10px;background:var(--st);transition:background .15s}
+#word{font:500 30px/1 Kanit,sans-serif;letter-spacing:.02em;white-space:nowrap}
+#who{font-weight:500;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#now{grid-column:1/-1;font-size:13px;opacity:.92;line-height:1.3}
+.tb{min-height:44px;min-width:44px;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.45);background:rgba(0,0,0,.2);font-size:14px;white-space:nowrap}
+main{padding:12px calc(var(--edge) + 6px) calc(var(--edge) + 24px)}
+.listhd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0 8px}
+.listhd h2{font-weight:500;font-size:18px;margin:0;margin-right:auto}
+.chip{min-height:40px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--navy2);font-size:14px}
+.chip[aria-pressed=true]{background:var(--fu);border-color:var(--fu);color:#111}
+.note{color:var(--mute);font-size:13px;margin:0 0 10px}
+.note a{color:var(--fu)}
+.sec{font-weight:500;font-size:14px;color:var(--mute);margin:14px 0 4px}
+.row{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line)}
+.row .ck{width:22px;height:22px;border-radius:6px;border:2px solid var(--fu);flex:none;margin-top:2px;display:grid;place-items:center;color:#111;font-size:14px;line-height:1}
+.row.done .ck{background:var(--fu)}
+.row.done .t{text-decoration:line-through;opacity:.6}
+.row .t{font-weight:500}
+.row small{display:block;color:var(--mute);font-size:13px}
+.row .p1{color:#ff8a80}
+.empty{color:var(--mute);padding:12px 0}
+
+/* แบบเต็มจอ */
+#full{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:var(--st);transition:background .15s}
+body.lost #full{background:repeating-linear-gradient(135deg,#2a2a36 0 24px,#22222c 24px 48px)}
+#fword{font:500 clamp(64px,22vw,180px)/1 Kanit,sans-serif}
+#fcam{font:500 clamp(28px,8vw,56px)/1.1 Kanit,sans-serif;margin-top:12px}
+#fnow{position:absolute;left:0;right:0;bottom:max(20px,env(safe-area-inset-bottom));font-size:15px;opacity:.85;padding:0 16px}
+#fback{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right))}
+body.idle #fword{color:var(--mute);font-size:clamp(40px,12vw,96px)}
+@media (prefers-reduced-motion:reduce){#edge,#bar,#full{transition:none}}
+</style>
+</head>
+<body class="idle">
+<section id="pick" class="hidden" aria-labelledby="pt">
+ <h1 id="pt">คุณถือกล้องไหน</h1>
+ <p>เลือกครั้งเดียว มือถือจะจำไว้ ขอบจอจะเป็นสีแดงเมื่อกล้องของคุณออกอากาศ และสีเขียวเมื่อกำลังจะถูกตัดไป</p>
+ <div class="grid" id="grid"></div>
+</section>
+
+<div id="app" class="hidden">
+ <div id="edge" aria-hidden="true"></div>
+ <header id="bar" aria-live="assertive">
+  <span id="word">ว่าง</span>
+  <span id="who"><span id="camno"></span></span>
+  <button class="tb" id="bigbtn" aria-label="ดูแบบเต็มจอ">เต็มจอ</button>
+  <button class="tb" id="change" aria-label="เปลี่ยนกล้อง">เปลี่ยน</button>
+  <span id="now"></span>
+ </header>
+ <main>
+  <div class="listhd">
+   <h2 id="evtitle">รายการช็อต</h2>
+   <button class="chip" data-f="todo" aria-pressed="true">ยังไม่ได้ถ่าย</button>
+   <button class="chip" data-f="must" aria-pressed="false">ต้องมี</button>
+   <button class="chip" data-f="all" aria-pressed="false">ทั้งหมด</button>
+  </div>
+  <p class="note" id="listnote">กำลังโหลดรายการ…</p>
+  <div id="list"></div>
+ </main>
+</div>
+
+<section id="full" class="hidden" aria-live="assertive">
+ <button class="tb" id="fback">กลับไปดูรายการ</button>
+ <div id="fword">ว่าง</div>
+ <div id="fcam"></div>
+ <div id="fnow"></div>
+</section>
+
+<script>
+(() => {
+  // ที่อยู่ของ Shot List (ค่าสาธารณะ เหมือนใน config.js)
+  const SITE = 'https://jiponline.github.io/jaifuu-shotlist/';
+  const API = 'https://script.google.com/macros/s/AKfycbzYcapsMnKwcHhDlxFrdCP2Nm-XY-B7AFKdy8Z8AEtsWc6cGzgi6BqHWgRS1X-FMj5l8Q/exec';
+  const LIFF = 'https://liff.line.me/2012838130-SV62OKHB';
+
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } };
+  let cam = +(get('tally-cam') || 0), big = get('tally-big') === '1', filter = get('tally-filter') || 'todo';
+  let st = null, online = false, lastWord = '', ev = null, ticks = {};
+  const nameOf = n => (st && st.names && st.names[n]) || `ช่อง ${n}`;
+
+  /* ---------- tally ---------- */
+  function stateOf() {
+    if (!online || !st || !st.connected) return ['lost', !online ? 'หลุด' : 'ไม่เจอ ATEM'];
+    if (st.program === cam || (st.transition && st.preview === cam)) return ['air', 'ON AIR'];
+    if (st.preview === cam) return ['pvw', 'PREVIEW'];
+    return ['idle', 'ว่าง'];
+  }
+  function render() {
+    const picking = !cam;
+    $('#pick').classList.toggle('hidden', !picking);
+    $('#app').classList.toggle('hidden', picking || big);
+    $('#full').classList.toggle('hidden', picking || !big);
+    if (picking) { renderPick(); return; }
+    const [cls, word] = stateOf();
+    document.body.className = cls;
+    const now = st && st.connected ? `ออกอากาศ: ${nameOf(st.program)} · รอตัด: ${nameOf(st.preview)}` : (online ? 'Mac ยังต่อ ATEM ไม่ได้' : 'มือถือต่อ Mac ไม่ได้ เช็ก Wi-Fi');
+    $('#word').textContent = word; $('#fword').textContent = word;
+    $('#camno').textContent = `กล้อง ${cam}` + (st && st.names && st.names[cam] && st.names[cam] !== `Camera ${cam}` ? ` · ${st.names[cam]}` : '');
+    $('#fcam').textContent = `กล้อง ${cam}`;
+    $('#now').textContent = now; $('#fnow').textContent = now;
+    if (word === 'ON AIR' && lastWord !== 'ON AIR' && navigator.vibrate) { try { navigator.vibrate([200, 80, 200]); } catch (e) { /* ignore */ } }
+    lastWord = word;
+    document.title = `${word} · กล้อง ${cam}`;
+  }
+  function renderPick() {
+    const names = (st && st.names) || {};
+    const ids = Object.keys(names).length ? Object.keys(names) : ['1', '2', '3', '4', '5', '6', '7', '8'];
+    $('#grid').innerHTML = ids.map(n => `<button class="cam" data-cam="${n}"><b>${n}</b><span>${esc(names[n] || '')}</span></button>`).join('');
+  }
+  function connect() {
+    const es = new EventSource('/events');
+    es.onopen = () => { online = true; render(); };
+    es.onmessage = e => { try { st = JSON.parse(e.data); online = true; render(); } catch (x) { /* ignore */ } };
+    es.onerror = () => { online = false; render(); };
+  }
+
+  /* ---------- รายการช็อต (ดูอย่างเดียว ติ๊กในแอป LINE) ---------- */
+  async function loadEvent() {
+    try {
+      const idx = await (await fetch(SITE + 'events/index.json', { cache: 'no-cache' })).json();
+      const today = new Date().toISOString().slice(0, 10);
+      const list = (idx.events || []).slice().sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      const pick = list.find(e => (e.date || '') >= today) || list[list.length - 1];
+      if (!pick) throw new Error('no event');
+      ev = await (await fetch(SITE + 'events/' + pick.slug + '.json', { cache: 'no-cache' })).json();
+      $('#evtitle').textContent = ev.title;
+      await loadTicks();
+      setInterval(loadTicks, 10000);
+    } catch (e) {
+      $('#listnote').textContent = 'โหลดรายการช็อตไม่ได้ (ต้องมีอินเทอร์เน็ต) ไฟแทลลี่ยังใช้ได้ปกติ';
+    }
+  }
+  async function loadTicks() {
+    try {
+      const r = await (await fetch(`${API}?action=state&event=${encodeURIComponent(ev.slug)}&_=${Date.now()}`)).json();
+      if (r.ok) ticks = r.ticks || {};
+    } catch (e) { /* ใช้ค่าเดิม */ }
+    renderList();
+  }
+  function renderList() {
+    if (!ev) return;
+    $('#listnote').innerHTML = `ดูอย่างเดียว อัปเดตทุก 10 วิ · ติ๊กและนับเทคใน <a href="${LIFF}?e=${encodeURIComponent(ev.slug)}">แอป Shot List ในไลน์</a>`;
+    let html = '';
+    for (const sec of ev.sections || []) {
+      const shots = (ev.shots || []).filter(s => s.sec === sec.id).filter(s => {
+        const d = ticks[s.id] && ticks[s.id].done;
+        return filter === 'all' || (filter === 'todo' && !d) || (filter === 'must' && s.pri === 1 && !d);
+      });
+      if (!shots.length) continue;
+      html += `<div class="sec">${esc(sec.name)}</div>` + shots.map(s => {
+        const t = ticks[s.id] || {};
+        const by = t.done && t.by ? ` · ${esc(t.by.name)}` : '';
+        return `<div class="row${t.done ? ' done' : ''}"><span class="ck">${t.done ? '✓' : ''}</span><span><span class="t">${esc(s.title)}</span>
+          <small>${s.pri === 1 ? '<span class="p1">ต้องมี</span> · ' : ''}${esc(s.how || '')}${by}</small></span></div>`;
+      }).join('');
+    }
+    $('#list').innerHTML = html || '<p class="empty">ไม่มีช็อตในตัวกรองนี้</p>';
+    document.querySelectorAll('[data-f]').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.f === filter)));
+  }
+
+  /* ---------- events ---------- */
+  document.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.cam) { cam = +b.dataset.cam; set('tally-cam', String(cam)); render(); }
+    else if (b.id === 'change') { cam = 0; render(); }
+    else if (b.id === 'bigbtn') { big = true; set('tally-big', '1'); render(); }
+    else if (b.id === 'fback') { big = false; set('tally-big', '0'); render(); }
+    else if (b.dataset.f) { filter = b.dataset.f; set('tally-filter', filter); renderList(); }
+  });
+  async function wake() { try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ } }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+  wake(); render(); connect(); loadEvent();
+})();
+</script>
+</body>
+</html>

@@ -5,6 +5,7 @@
  * (SESSION_SECRET ระบบสร้างให้เองตอนใช้งานครั้งแรก ห้ามแชร์)
  *
  * GET  ?action=state&event=<slug>        → สถานะช็อตของงาน + รายชื่อสมาชิก (อ่านอย่างเดียว)
+ * GET  ?action=current                    → รหัสงานที่ Event list ขยับล่าสุด (ไฟแทลลี่ใช้ตามงาน)
  * GET  ?action=ping                      → เช็กว่า deploy แล้ว
  * POST {action:'join', event, idToken|session}
  * POST {action:'ops',  event, idToken|session, ops:[{opId, event, shotId, type:'done'|'takes'|'assign', value, at}]}
@@ -27,12 +28,12 @@ const TABS = {
   log: ['time', 'opId', 'event', 'shotId', 'action', 'detail', 'userId', 'name', 'clientTime'],
   marks: ['event', 'markId', 'time', 'num', 'note', 'kind', 'by_userId', 'by_name', 'createdAt', 'updatedAt', 'deleted'],
   // Event list: คิวโชว์ (ทีมพิมพ์เองในแท็บนี้ เรียงตามแถว) · หน้าที่ · คิวปัจจุบัน · คำสั่งล่าสุดของแต่ละกล้อง
-  rundown: ['event', 'seg', 'cue', 'cam', 'size', 'move', 'note'],
+  rundown: ['event', 'seg', 'cue', 'cam', 'size', 'move', 'note', 'at', 'pgm'],
   roles: ['event', 'userId', 'name', 'role', 'updatedAt', 'by_name'],
-  show: ['event', 'cur', 'updatedAt', 'by_name'],
+  show: ['event', 'cur', 'updatedAt', 'by_name', 'live'],
   calls: ['event', 'cam', 'id', 'size', 'move', 'note', 'urgent', 'cue', 'label', 'at', 'ack', 'by_name'],
 };
-const SIZE_SET = { '': 1, WS: 1, MS: 1, CU: 1, ECU: 1, DET: 1, LOW: 1 };
+const SIZE_SET = { '': 1, WS: 1, MS: 1, CU: 1, ECU: 1, DET: 1, LOW: 1, FULL: 1, GTR: 1, BASS: 1, PNO: 1, BV: 1 };
 const MOVE_SET = { '': 1, PL: 1, PR: 1, TU: 1, TD: 1, ZI: 1, ZO: 1 };
 const ROLE_RE = /^(dir|insert|cam([1-9]|1[0-9]|20))?$/;
 const SAMPLE_RUNDOWN = [
@@ -65,6 +66,12 @@ function doGet(e) {
       const ev = slug_(p.event);
       if (!ev) return out_({ ok: false, error: 'bad_request', message: 'event ไม่ถูกต้อง' });
       return out_(stateCached_(ev));
+    }
+    if (action === 'current') {
+      // งานที่มีความเคลื่อนไหวใน Event list ล่าสุด (ไฟแทลลี่ใช้ตามงานเอง)
+      let best = null;
+      rows_(sheet_('show'), 'show').forEach(r => { const at = ms_(r[2]) || 0; if (r[0] && (!best || at > best.at)) best = { event: String(r[0]), at: at }; });
+      return out_({ ok: true, event: best ? best.event : '', at: best ? best.at : null });
     }
     return out_({ ok: false, error: 'bad_request', message: 'ไม่รู้จัก action' });
   } catch (err) {
@@ -107,6 +114,14 @@ function setup() {
 
 /* ---------- auth ---------- */
 function authenticate_(body) {
+  // Mac ห้องคอนโทรล (ไฟแทลลี่) ส่ง "รับทราบ" แทนตากล้องได้อย่างเดียว ด้วยรหัสลับใน Script Properties: MAC_KEY
+  if (body.macKey) {
+    const key = PropertiesService.getScriptProperties().getProperty('MAC_KEY');
+    if (key && String(body.macKey) === key && body.action === 'show' && body.op === 'ack') {
+      return { ok: true, user: { userId: 'tally-mac', name: 'กล้อง ' + Number(body.cam) + ' (ไฟแทลลี่)', picture: '' } };
+    }
+    return { ok: false, message: 'รหัส Mac ไม่ถูกต้อง' };
+  }
   if (body.idToken) {
     const r = verifyIdToken_(String(body.idToken));
     if (r.ok) return { ok: true, user: r.user, session: issueSession_(r.user) };
@@ -295,9 +310,16 @@ function applyOps_(user, ops, event) {
 const ms_ = v => (v instanceof Date ? v.getTime() : (v ? Number(v) || null : null));
 
 function readEvent_(event) {
-  const rundown = rows_(sheet_('rundown'), 'rundown').filter(r => r[0] === event && (r[1] || r[2] || r[6]))
-    .map(r => ({ seg: String(r[1]), cue: String(r[2]), cam: Number(r[3]) || 0, size: SIZE_SET[String(r[4]).toUpperCase()] ? String(r[4]).toUpperCase() : '',
-      move: MOVE_SET[String(r[5]).toUpperCase()] ? String(r[5]).toUpperCase() : '', note: String(r[6]) }));
+  const rundown = rows_(sheet_('rundown'), 'rundown').map((r, i) => [r, i]).filter(([r]) => r[0] === event && (r[1] || r[2] || r[6]))
+    .map(([r, i]) => {
+      const o = { seg: String(r[1]), cue: String(r[2]), cam: Number(r[3]) || 0, size: SIZE_SET[String(r[4]).toUpperCase()] ? String(r[4]).toUpperCase() : '',
+        move: MOVE_SET[String(r[5]).toUpperCase()] ? String(r[5]).toUpperCase() : '', note: String(r[6]), at: r[7] === '' || isNaN(Number(r[7])) ? null : Number(r[7]) };
+      // ภาพออก: "3" = ตัดไปกล้อง 3, "3 mix" = ค่อยๆ เปลี่ยน (คอมที่ต่อ ATEM สลับให้ถ้าเปิดไว้)
+      const pm = String(r[8]).trim().match(/^(\d{1,2})\s*(m|mix)?$/i);
+      if (pm && +pm[1] >= 1 && +pm[1] <= 20) { o.pgm = +pm[1]; o.mix = !!pm[2]; }
+      Object.defineProperty(o, '_i', { value: i }); // แถวใน Sheet (ไม่ส่งออก)
+      return o;
+    });
   const roles = {}, roleRow = {};
   rows_(sheet_('roles'), 'roles').forEach((r, i) => { if (r[0] === event) { roleRow[String(r[1])] = i; if (r[3]) roles[String(r[1])] = String(r[3]); } });
   const showRows = rows_(sheet_('show'), 'show');
@@ -312,7 +334,8 @@ function readEvent_(event) {
   });
   // ตำแหน่งแถว (เริ่ม 0) และจำนวนแถว ใช้เขียนกลับโดยไม่ต้องอ่านซ้ำ
   const meta = { roleRow: roleRow, showRow: showRow, showLen: showRows.length, callRow: callRow, callLen: callRows.length };
-  return { rundown: rundown, roles: roles, cur: showRow >= 0 ? Number(showRows[showRow][1]) : -1, calls: calls, _m: meta };
+  return { rundown: rundown, roles: roles, cur: showRow >= 0 ? Number(showRows[showRow][1]) : -1, calls: calls,
+    live: showRow >= 0 ? String(showRows[showRow][4] || '') : '', _m: meta };
 }
 
 function cueGroups_(rows) {
@@ -344,12 +367,13 @@ function showOp_(user, event, body) {
     const c = { cam: cam, id: now.getTime() * 100 + (i || 0), size: size, move: move, note: note, urgent: !!urgent, cue: cue, label: label, at: now.getTime(), ack: null, by: user.name };
     ev.calls[String(cam)] = c; writeCall(c);
   };
-  const setCur = cur => {
-    ev.cur = cur;
-    const row = safeRow_([event, cur, now, user.name]), sh = sheet_('show');
+  const writeShow = () => {
+    const row = safeRow_([event, ev.cur, now, user.name, ev.live]), sh = sheet_('show');
     if (m.showRow < 0) { m.showRow = m.showLen++; }
+    if (!sh.getRange(1, 5).getValue()) sh.getRange(1, 5).setValue('live').setFontWeight('bold'); // Sheet เดิมยังไม่มีหัวคอลัมน์นี้
     sh.getRange(m.showRow + 2, 1, 1, TABS.show.length).setValues([row]);
   };
+  const setCur = cur => { ev.cur = cur; writeShow(); };
   const needDir = () => { if (!isDir) throw new Error('เฉพาะผู้กำกับ'); };
   try {
     if (op === 'role') {
@@ -363,6 +387,7 @@ function showOp_(user, event, body) {
       if (i !== undefined) rsh.getRange(i + 2, 1, 1, TABS.roles.length).setValues([row]);
       else rsh.appendRow(row);
       if (role) ev.roles[target] = role; else delete ev.roles[target];
+      writeShow(); // ให้งานนี้เป็นงานล่าสุด ไฟแทลลี่จะตามมาที่งานนี้
       log('ตั้งหน้าที่', mem[2] + ' → ' + (role || '-'));
     } else if (op === 'go') {
       needDir();
@@ -399,6 +424,25 @@ function showOp_(user, event, body) {
         callsSh.getRange(m.callRow[String(body.cam)] + 2, 11).setValue(now);
         log('รับทราบ', 'กล้อง ' + body.cam + ' ' + ((now.getTime() - c.at) / 1000).toFixed(1) + ' วิ');
       }
+    } else if (op === 'live') {
+      needDir();
+      // ที่อยู่ไฟแทลลี่ เช่น 192.168.1.50 → http://192.168.1.50:8080 (ว่าง = ใช้ค่าจากไฟล์งาน)
+      let u = String(body.url || '').trim().replace(/\/+$/, '');
+      if (u && !/^https?:\/\//i.test(u)) u = 'http://' + u;
+      if (u && !/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(u)) return { ok: false, error: 'bad_request', message: 'ที่อยู่ไม่ถูกต้อง ใส่แบบ 192.168.1.50' };
+      if (/^http:\/\/[^:]+$/i.test(u)) u += ':8080';
+      ev.live = u; writeShow();
+      log('ตั้งที่อยู่ไฟแทลลี่', u || '(ใช้ค่าเดิม)');
+    } else if (op === 'times') {
+      // เวลาของแต่ละคิวในเพลง (วินาทีนับจากต้นเพลง) จากการจับเวลาตอนซ้อม
+      needDir();
+      const gs = cueGroups_(ev.rundown), from = Math.floor(Number(body.from));
+      const times = (Array.isArray(body.times) ? body.times : []).slice(0, 200).map(Number);
+      if (!(from >= 0) || !times.length || from + times.length > gs.length || times.some(x => !(x >= 0 && x < 36000))) return { ok: false, error: 'bad_request', message: 'เวลาไม่ถูกต้อง' };
+      const rsh = sheet_('rundown');
+      if (!rsh.getRange(1, 8).getValue()) rsh.getRange(1, 8).setValue('at').setFontWeight('bold');
+      times.forEach((x, k) => gs[from + k].rows.forEach(r => { r.at = Math.round(x * 10) / 10; rsh.getRange(r._i + 2, 8).setValue(r.at); }));
+      log('จับเวลาคิว', gs[from].seg + ' ' + times.length + ' คิว');
     } else if (op === 'seed') {
       needDir();
       if (ev.rundown.length) return { ok: false, error: 'bad_request', message: 'มีคิวอยู่แล้ว' };
@@ -417,7 +461,7 @@ function showOp_(user, event, body) {
   // สถานะใหม่ = สถานะล่าสุดในแคช + ส่วน Event list ที่เพิ่งเปลี่ยน
   const hit = CacheService.getScriptCache().get('state:' + event);
   const st = hit ? JSON.parse(hit) : readState_(event);
-  st.rundown = ev.rundown; st.roles = ev.roles; st.cur = ev.cur; st.calls = ev.calls; st.serverTime = now.toISOString();
+  st.rundown = ev.rundown; st.roles = ev.roles; st.cur = ev.cur; st.calls = ev.calls; st.live = ev.live; st.serverTime = now.toISOString();
   putCache_('state:' + event, st);
   return { ok: true, state: st };
 }
@@ -443,7 +487,7 @@ function readState_(event) {
     .sort((a, b) => (a.time < b.time ? -1 : 1));
   const ev = readEvent_(event); // _m (ตำแหน่งแถว) ไม่ส่งออก
   return { ok: true, event: event, ticks: ticks, members: members, marks: marks,
-    rundown: ev.rundown, roles: ev.roles, cur: ev.cur, calls: ev.calls, serverTime: new Date().toISOString() };
+    rundown: ev.rundown, roles: ev.roles, cur: ev.cur, calls: ev.calls, live: ev.live, serverTime: new Date().toISOString() };
 }
 function freshState_(event) {
   const s = readState_(event);

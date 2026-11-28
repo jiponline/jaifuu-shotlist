@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14141f">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>JAIFUU · หน้าผู้กำกับ</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500&display=swap">
+<style>
+/* หน้าผู้กำกับ: รันคิวตาม Run sheet, สั่งกล้องเอง, แก้คิว · ใช้ในวง Wi-Fi เดียวกับ Mac
+   สีแบรนด์ใจฟู: กรมท่า #14141F, เหลืองฟู #FFC857, แดงออกอากาศ, เขียว preview */
+:root{--navy:#14141f;--navy2:#1f1f2d;--navy3:#2a2a3a;--line:#333344;--ink:#fff;--mute:#b4b4c4;--fu:#ffc857;--air:#d7261e;--pvw:#16a34a;--ok:#5fd39a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--navy);color:var(--ink);font:16px/1.45 Kanit,"Noto Sans Thai",system-ui,sans-serif;padding-bottom:max(24px,env(safe-area-inset-bottom))}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--fu);outline-offset:2px}
+.top{position:sticky;top:0;z-index:5;background:var(--navy);border-bottom:1px solid var(--line);padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
+.hd{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.hd h1{font-weight:500;font-size:20px;margin:0;margin-right:auto}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:14px;font-weight:500}
+.pill.air{background:var(--air)} .pill.pvw{background:var(--pvw)} .pill.off{background:var(--navy3);color:var(--mute)}
+.tabs{display:flex;gap:4px;margin-top:10px;overflow-x:auto}
+.tab{flex:none;min-height:44px;padding:6px 16px;border:0;border-radius:10px 10px 0 0;background:transparent;color:var(--mute);font-weight:500}
+.tab[aria-selected=true]{background:var(--navy2);color:var(--ink);box-shadow:inset 0 -3px 0 var(--fu)}
+.view{display:none;padding:14px max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));max-width:1100px;margin:0 auto}
+.view.on{display:block}
+.lbl{font-weight:500;font-size:14px;color:var(--mute);margin:14px 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.opt{min-height:48px;padding:6px 12px;border-radius:12px;border:1px solid var(--line);background:var(--navy2);font-weight:500}
+.opt[aria-pressed=true]{background:var(--fu);border-color:var(--fu);color:#111;--eye:var(--fu)}
+.opt.cam{min-width:70px;font-size:18px}
+.opt.cam small{display:block;font-size:11px;font-weight:400;opacity:.8}
+.opt.cam.air{box-shadow:inset 0 -4px 0 var(--air)} .opt.cam.pvw{box-shadow:inset 0 -4px 0 var(--pvw)}
+.opt.sz{display:flex;flex-direction:column;align-items:center;width:82px;padding:6px;font-size:14px;line-height:1.2;--eye:var(--navy2)}
+.opt.sz .art{width:64px;height:36px;margin-bottom:2px;color:var(--fu)}
+.opt.sz[aria-pressed=true] .art{color:#111}
+.opt.sz small{font-size:11px;font-weight:400}
+.art{display:block}
+.note{width:100%;min-height:48px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--navy2)}
+.preset{min-height:38px;padding:4px 12px;border-radius:999px;border:1px dashed var(--line);background:none;color:var(--mute);font-size:14px}
+.send{display:flex;gap:8px;margin-top:14px}
+.big{flex:1;min-height:60px;border-radius:14px;border:0;background:var(--fu);color:#111;font-weight:500;font-size:20px}
+.big.red{background:var(--air);color:#fff}
+.big small{display:block;font-size:13px;font-weight:400;opacity:.9}
+.big:disabled{opacity:.4;cursor:not-allowed}
+.sq{min-height:60px;min-width:64px;border-radius:14px;border:1px solid var(--line);background:var(--navy2);font-weight:500}
+.status{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:6px}
+.status li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:8px 12px;border-radius:10px;background:var(--navy2);font-size:15px}
+.status b{font-weight:500}
+.st{margin-left:auto;font-size:13px;white-space:nowrap}
+.st.ok{color:var(--ok)} .st.wait{color:var(--fu)}
+.msg{min-height:22px;color:var(--fu);font-size:14px;margin-top:8px}
+/* รันคิว */
+.cues{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}
+.seghead{font-weight:500;font-size:13px;color:var(--mute);margin:10px 0 0;letter-spacing:.04em}
+.cue{padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--navy2)}
+.cue.past{opacity:.5}
+.cue.cur{border:2px solid var(--air)}
+.cue.next{border:2px dashed var(--fu)}
+.cue .h{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.cue b{font-weight:500;font-size:17px}
+.badge{font-size:12px;font-weight:500;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.cur .badge{background:var(--air)} .next .badge{background:var(--fu);color:#111} .past .badge{background:var(--navy3);color:var(--mute)}
+.cmds{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.cmd{font-size:13px;padding:2px 9px;border-radius:999px;background:var(--navy3)}
+.cmd.ok{background:var(--ok);color:#06210f} .cmd.wait{background:var(--fu);color:#111}
+.reset{margin-top:18px;min-height:44px;padding:6px 14px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--mute)}
+/* แก้คิว */
+.erows{display:grid;gap:8px;margin-top:10px}
+.er{display:grid;grid-template-columns:1fr 1fr 70px 82px 92px 2fr auto;gap:6px;align-items:center;padding:8px;border-radius:12px;background:var(--navy2)}
+.er.first{box-shadow:inset 0 3px 0 var(--fu)}
+.er input,.er select{min-height:44px;width:100%;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--navy)}
+.er .acts{display:flex;gap:4px}
+.er .acts button{min-width:40px;min-height:44px;border-radius:8px;border:1px solid var(--line);background:none}
+.ehd{display:grid;grid-template-columns:1fr 1fr 70px 82px 92px 2fr auto;gap:6px;padding:0 8px;font-size:13px;color:var(--mute)}
+@media(max-width:760px){.ehd{display:none}.er{grid-template-columns:1fr 1fr}.er .w2{grid-column:1/-1}.er .acts{grid-column:1/-1;justify-content:flex-end}}
+.ebar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.dirty{color:var(--fu);font-size:14px}
+</style>
+</head>
+<body>
+<header class="top">
+ <div class="hd">
+  <h1>หน้าผู้กำกับ</h1>
+  <span id="tal"></span>
+ </div>
+ <nav class="tabs" role="tablist">
+  <button class="tab" role="tab" data-tab="run" aria-selected="true">รันคิว</button>
+  <button class="tab" role="tab" data-tab="call" aria-selected="false">สั่งเอง</button>
+  <button class="tab" role="tab" data-tab="edit" aria-selected="false">แก้คิว</button>
+ </nav>
+</header>
+
+<section class="view on" id="v-run">
+ <div class="send">
+  <button class="sq" id="back" aria-label="ย้อนคิว">◀</button>
+  <button class="big red" id="go">ถัดไป<small id="gosub"></small></button>
+ </div>
+ <div class="msg" id="runmsg"></div>
+ <ol class="cues" id="cues"></ol>
+ <button class="reset" id="reset">เริ่มคิวใหม่จากต้น</button>
+</section>
+
+<section class="view" id="v-call">
+ <div class="lbl">เรียกกล้อง <span style="font-weight:400">(แถบแดงใต้ปุ่ม = ออกอากาศ · เขียว = preview)</span></div>
+ <div class="row" id="cams"></div>
+ <div class="lbl">ขนาดภาพ</div>
+ <div class="row" id="sizes"></div>
+ <div class="lbl">การเคลื่อนกล้อง</div>
+ <div class="row" id="moves"></div>
+ <div class="lbl"><label for="note">โน้ต (ไม่ใส่ก็ได้)</label></div>
+ <input id="note" class="note" maxlength="120" placeholder="เช่น เน้นวาทยกร" autocomplete="off">
+ <div class="row" id="presets" style="margin-top:8px"></div>
+ <div class="send">
+  <button class="big" id="send">ส่งคำสั่ง</button>
+  <button class="big red" id="urgent" style="flex:0 0 auto;padding:0 18px">ด่วน</button>
+ </div>
+ <div class="msg" id="callmsg"></div>
+ <ul class="status" id="status"></ul>
+</section>
+
+<section class="view" id="v-edit">
+ <p style="color:var(--mute);margin:0">1 แถว = คำสั่งให้ 1 กล้อง แถวที่ <b>ช่วง</b> และ <b>คิว</b> ติดกันเหมือนกันจะส่งพร้อมกันตอนกด "ถัดไป"</p>
+ <div class="ehd" style="margin-top:12px"><span>ช่วง</span><span>คิว</span><span>กล้อง</span><span>ขนาด</span><span>เคลื่อน</span><span>โน้ต</span><span></span></div>
+ <div class="erows" id="erows"></div>
+ <div class="ebar">
+  <button class="opt" id="addrow">+ เพิ่มแถว</button>
+  <button class="big" id="saverows" style="flex:0 0 auto;padding:0 24px;min-height:48px;font-size:17px">บันทึกคิว</button>
+  <span class="dirty" id="dirty"></span>
+ </div>
+</section>
+
+<script src="/cues.js"></script>
+<script>
+(() => {
+  const { esc, SIZES, MOVES, cmdText, shortText, art, moveArt, groups, live, api } = window.JF;
+  const $ = s => document.querySelector(s);
+  const PRESETS = ['เน้นวาทยกร', 'มือกับระฆัง', 'หน้าผู้ชม', 'วงเด็ก', 'เตรียมโค้งคำนับ', 'กลับมาที่เวที', 'ค้างนิ่ง'];
+  let st = null, online = false, pickCams = new Set(), pickSize = '', pickMove = '', draft = null, dirty = false;
+  const names = () => (st && st.names) || {};
+  const camIds = () => { const n = Object.keys(names()).filter(k => !/slide|com/i.test(names()[k])); return n.length ? n.map(Number) : [1, 2, 3, 4, 5]; };
+  const show = () => (st && st.show) || { rows: [], cur: -1, calls: {} };
+
+  /* ---------- แถบบน: สถานะ ATEM ---------- */
+  function renderTally() {
+    if (!online) return $('#tal').innerHTML = '<span class="pill off">ต่อ Mac ไม่ได้</span>';
+    if (!st || !st.connected) return $('#tal').innerHTML = '<span class="pill off">ไม่เจอ ATEM</span>';
+    $('#tal').innerHTML = `<span class="pill air">ON AIR ${esc(st.program)}</span> <span class="pill pvw">PVW ${esc(st.preview)}</span>`;
+  }
+
+  /* ---------- รันคิว ---------- */
+  function callState(i, cam) {
+    const c = show().calls[cam];
+    if (!c || c.cue !== i) return '';
+    return c.ack ? 'ok' : 'wait';
+  }
+  function renderRun() {
+    const sh = show(), gs = groups(sh.rows), cur = sh.cur, nx = gs[cur + 1];
+    $('#gosub').textContent = nx ? `${nx.seg} · ${nx.cue}` : 'จบคิวแล้ว';
+    $('#go').disabled = !nx;
+    let html = '', last = null;
+    gs.forEach((g, i) => {
+      if (g.seg !== last) { html += `<li class="seghead">${esc(g.seg)}</li>`; last = g.seg; }
+      const cls = i < cur ? 'past' : i === cur ? 'cur' : i === cur + 1 ? 'next' : '';
+      const badge = cls === 'cur' ? 'กำลังออก' : cls === 'next' ? 'เตรียม' : cls === 'past' ? 'ผ่านแล้ว' : '';
+      html += `<li class="cue ${cls}" ${cls === 'cur' ? 'id="curcue"' : ''}><div class="h"><b>${esc(g.cue)}</b>${badge ? `<span class="badge">${badge}</span>` : ''}</div>
+        <div class="cmds">${g.rows.map(r => { const s = callState(i, String(r.cam)); return `<span class="cmd ${s}">กล้อง ${r.cam} ${esc(shortText(r))}${r.note ? ' · ' + esc(r.note) : ''}${s === 'ok' ? ' ✓' : ''}</span>`; }).join('')}</div></li>`;
+    });
+    $('#cues').innerHTML = html || '<li style="color:var(--mute)">ยังไม่มีคิว ไปที่แท็บ "แก้คิว"</li>';
+  }
+
+  /* ---------- สั่งเอง ---------- */
+  function renderCall() {
+    const n = names();
+    $('#cams').innerHTML = camIds().map(c => {
+      const t = st && st.connected ? (st.program === c ? ' air' : st.preview === c ? ' pvw' : '') : '';
+      return `<button class="opt cam${t}" data-cam="${c}" aria-pressed="${pickCams.has(c)}">${c}<small>${esc(n[c] || '')}</small></button>`;
+    }).join('') + `<button class="opt cam" data-cam="all" aria-pressed="${pickCams.size === camIds().length}">ทุกกล้อง</button>`;
+    $('#sizes').innerHTML = Object.entries(SIZES).map(([k, t]) => `<button class="opt sz" data-size="${k}" aria-pressed="${pickSize === k}">${art(k)}${k}<small>${t}</small></button>`).join('')
+      + `<button class="opt sz" data-size="" aria-pressed="${!pickSize}">${art('')}ไม่ระบุ<small>เรียกเฉยๆ</small></button>`;
+    $('#moves').innerHTML = Object.entries(MOVES).map(([k, m]) => `<button class="opt sz" data-move="${k}" aria-pressed="${pickMove === k}">${moveArt(k)}${m[0]}<small>${m[1]}</small></button>`).join('')
+      + `<button class="opt sz" data-move="" aria-pressed="${!pickMove}">${moveArt('')}นิ่ง<small>ไม่ขยับ</small></button>`;
+    $('#send').disabled = $('#urgent').disabled = !pickCams.size;
+    renderStatus();
+  }
+  function renderStatus() {
+    const calls = Object.values(show().calls).sort((a, b) => b.at - a.at);
+    $('#status').innerHTML = calls.map(c => `<li><b>กล้อง ${c.cam}</b><span>${esc(cmdText(c) || 'เรียก')}${c.note ? ' · ' + esc(c.note) : ''}${c.label ? ' · ' + esc(c.label) : ''}</span>
+      <span class="st ${c.ack ? 'ok' : 'wait'}">${c.ack ? `รับทราบ ${(c.ack - c.at).toFixed(1)} วิ` : 'รอรับทราบ'}</span></li>`).join('');
+  }
+
+  /* ---------- แก้คิว ---------- */
+  const opts = (list, v) => list.map(([k, t]) => `<option value="${k}" ${String(v) === String(k) ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  function renderEdit() {
+    if (!draft) draft = show().rows.map(r => Object.assign({}, r));
+    const camOpts = camIds().map(c => [c, `กล้อง ${c}`]);
+    const sizeOpts = [['', '—']].concat(Object.keys(SIZES).map(k => [k, k]));
+    const moveOpts = [['', 'นิ่ง']].concat(Object.entries(MOVES).map(([k, m]) => [k, `${m[0]} ${m[1]}`]));
+    let prev = '';
+    $('#erows').innerHTML = draft.map((r, i) => {
+      const key = r.seg + '|' + r.cue, first = key !== prev; prev = key;
+      return `<div class="er${first ? ' first' : ''}" data-i="${i}">
+        <input data-k="seg" value="${esc(r.seg)}" placeholder="ช่วง เช่น เพลง 1" aria-label="ช่วง">
+        <input data-k="cue" value="${esc(r.cue)}" placeholder="คิว เช่น อินโทร" aria-label="คิว">
+        <select data-k="cam" aria-label="กล้อง">${opts(camOpts, r.cam)}</select>
+        <select data-k="size" aria-label="ขนาดภาพ">${opts(sizeOpts, r.size)}</select>
+        <select data-k="move" aria-label="การเคลื่อนกล้อง">${opts(moveOpts, r.move)}</select>
+        <input class="w2" data-k="note" value="${esc(r.note)}" placeholder="โน้ต" aria-label="โน้ต">
+        <span class="acts"><button data-up="${i}" aria-label="เลื่อนขึ้น">↑</button><button data-down="${i}" aria-label="เลื่อนลง">↓</button><button data-del="${i}" aria-label="ลบแถว">✕</button></span></div>`;
+    }).join('');
+    $('#dirty').textContent = dirty ? 'ยังไม่ได้บันทึก' : '';
+  }
+  document.addEventListener('input', e => {
+    const el = e.target, row = el.closest('.er'); if (!row || !el.dataset.k) return;
+    const r = draft[+row.dataset.i]; r[el.dataset.k] = el.dataset.k === 'cam' ? +el.value : el.value;
+    dirty = true; $('#dirty').textContent = 'ยังไม่ได้บันทึก';
+  });
+  document.addEventListener('change', e => { if (e.target.closest('.er') && (e.target.dataset.k === 'seg' || e.target.dataset.k === 'cue')) renderEdit(); });
+
+  /* ---------- ปุ่มต่างๆ ---------- */
+  function flash(id, text) { const el = $(id); el.textContent = text; clearTimeout(el._t); el._t = setTimeout(() => { el.textContent = ''; }, 4000); }
+  let resetSure = 0;
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.tab) {
+      document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t === b)));
+      document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + b.dataset.tab));
+      if (b.dataset.tab === 'edit' && !dirty) { draft = null; renderEdit(); }
+      return;
+    }
+    if (b.id === 'go') { const r = await api('go'); if (!r.ok) flash('#runmsg', r.message); }
+    else if (b.id === 'back') { const r = await api('back'); if (!r.ok) flash('#runmsg', r.message); }
+    else if (b.id === 'reset') {
+      if (Date.now() - resetSure > 4000) { resetSure = Date.now(); b.textContent = 'กดอีกครั้งเพื่อเริ่มใหม่'; setTimeout(() => { b.textContent = 'เริ่มคิวใหม่จากต้น'; }, 4000); return; }
+      resetSure = 0; b.textContent = 'เริ่มคิวใหม่จากต้น'; await api('reset');
+    }
+    else if (b.dataset.cam) {
+      if (b.dataset.cam === 'all') pickCams = pickCams.size === camIds().length ? new Set() : new Set(camIds());
+      else { const c = +b.dataset.cam; pickCams.has(c) ? pickCams.delete(c) : pickCams.add(c); }
+      renderCall();
+    }
+    else if ('size' in b.dataset) { pickSize = b.dataset.size; renderCall(); }
+    else if ('move' in b.dataset) { pickMove = b.dataset.move; renderCall(); }
+    else if (b.dataset.preset) { $('#note').value = b.dataset.preset; }
+    else if (b.id === 'send' || b.id === 'urgent') {
+      const r = await api('call', { cams: [...pickCams], size: pickSize, move: pickMove, note: $('#note').value.trim(), urgent: b.id === 'urgent' });
+      flash('#callmsg', r.ok ? `ส่งให้กล้อง ${[...pickCams].sort().join(', ')} แล้ว` : r.message);
+    }
+    else if (b.dataset.up || b.dataset.down || b.dataset.del) {
+      const i = +(b.dataset.up || b.dataset.down || b.dataset.del);
+      if (b.dataset.del) draft.splice(i, 1);
+      else { const j = b.dataset.up ? i - 1 : i + 1; if (j >= 0 && j < draft.length) [draft[i], draft[j]] = [draft[j], draft[i]]; }
+      dirty = true; renderEdit();
+    }
+    else if (b.id === 'addrow') {
+      const l = draft[draft.length - 1] || { seg: '', cue: '' };
+      draft.push({ seg: l.seg, cue: l.cue, cam: camIds()[0] || 1, size: '', move: '', note: '' }); dirty = true; renderEdit();
+      const ins = document.querySelectorAll('.er input[data-k="note"]'); if (ins.length) ins[ins.length - 1].focus();
+    }
+    else if (b.id === 'saverows') {
+      const r = await api('rows', { rows: draft.filter(x => x.seg || x.cue || x.note) });
+      if (r.ok) { dirty = false; draft = null; $('#dirty').textContent = 'บันทึกแล้ว'; setTimeout(() => { if (!dirty) $('#dirty').textContent = ''; }, 3000); }
+      else $('#dirty').textContent = r.message;
+    }
+  });
+  document.addEventListener('keydown', e => {
+    if (!$('#v-run').classList.contains('on') || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); if (!$('#go').disabled) $('#go').click(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); $('#back').click(); }
+  });
+
+  $('#presets').innerHTML = PRESETS.map(p => `<button class="preset" data-preset="${esc(p)}">${esc(p)}</button>`).join('');
+  let lastRows = '';
+  live(s => {
+    st = s; renderTally(); renderRun(); renderCall();
+    const rows = JSON.stringify(show().rows);
+    if (rows !== lastRows) { lastRows = rows; if (!dirty) { draft = null; renderEdit(); } }
+    const el = $('#curcue'); if (el && document.activeElement === document.body) el.scrollIntoView({ block: 'nearest' });
+  }, o => { online = o; renderTally(); });
+  renderTally(); renderCall(); renderEdit();
+})();
+</script>
+</body>
+</html>

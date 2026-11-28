@@ -31,7 +31,7 @@ body.air{--st:var(--air)} body.pvw{--st:var(--pvw)} body.idle{--st:#2b2b3a} body
 .cam span{color:var(--mute);font-size:14px}
 
 /* แบบปกติ: กรอบรอบจอ + แถบบน */
-#edge{position:fixed;inset:0;border:var(--edge) solid var(--st);pointer-events:none;z-index:20;transition:border-color .15s}
+#edge{position:fixed;inset:0;border:var(--edge) solid var(--st);pointer-events:none;z-index:40;transition:border-color .15s}
 body.idle #edge{border-width:4px}
 #bar{position:sticky;top:0;z-index:10;display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:4px 10px;padding:calc(var(--edge) + max(6px,env(safe-area-inset-top))) calc(var(--edge) + 10px) 10px;background:var(--st);transition:background .15s}
 #word{font:500 30px/1 Kanit,sans-serif;letter-spacing:.02em;white-space:nowrap}
@@ -63,7 +63,37 @@ body.lost #full{background:repeating-linear-gradient(135deg,#2a2a36 0 24px,#2222
 #fnow{position:absolute;left:0;right:0;bottom:max(20px,env(safe-area-inset-bottom));font-size:15px;opacity:.85;padding:0 16px}
 #fback{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(14px,env(safe-area-inset-right))}
 body.idle #fword{color:var(--mute);font-size:clamp(40px,12vw,96px)}
-@media (prefers-reduced-motion:reduce){#edge,#bar,#full{transition:none}}
+/* คำสั่งจากผู้กำกับ */
+#call{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:calc(var(--edge) + 24px) 20px;background:#c4122f;animation:flash 1.2s steps(1,end) infinite}
+#call.urgent{animation-duration:.7s}
+@keyframes flash{0%{background:#c4122f}50%{background:#7a0718}}
+#call .tag{font-weight:500;font-size:14px;opacity:.9}
+#call .cno{font:500 44px/1 Kanit,sans-serif;margin-top:6px}
+#call .cards{display:flex;gap:10px;justify-content:center;width:100%;margin-top:14px}
+#call .card{flex:1 1 0;max-width:180px;background:#fff;color:#c4122f;border-radius:14px;padding:8px;font:500 26px/1.1 Kanit,sans-serif;display:flex;flex-direction:column;align-items:center;--eye:#fff}
+#call .card small{font:400 13px Kanit,sans-serif;color:#7a0718}
+#call .card .art{width:100%;max-width:150px;height:auto;margin-bottom:4px}
+#call .card.mv{background:var(--fu);color:#1a1200} #call .card.mv small{color:#5a4200}
+#call .nt{font:500 22px/1.3 Kanit,sans-serif;margin-top:12px;overflow-wrap:anywhere}
+#call .meta{font-size:14px;opacity:.9;margin-top:6px}
+#call .ack{margin-top:20px;min-height:64px;width:100%;max-width:260px;border-radius:16px;border:0;background:#fff;color:#7a0718;font:500 24px Kanit,sans-serif}
+#call.on .mv svg{animation:nudge 1s ease-in-out infinite}
+@keyframes nudge{50%{transform:translate(var(--dx,0),var(--dy,0)) scale(var(--sc,1))}}
+.art{display:block}
+.strip{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;margin:0 0 8px;font-size:15px}
+.strip .k{font-weight:500;font-size:12px;padding:2px 8px;border-radius:6px;flex:none}
+.strip .art{width:44px;height:25px;flex:none}
+.strip.now{background:var(--navy2);--eye:var(--navy2)} .strip.now .k{background:#c4122f} .strip.now .art{color:#fff}
+.strip.sb{background:#3a3220;--eye:#3a3220} .strip.sb .k{background:var(--fu);color:#111} .strip.sb .art{color:var(--fu)}
+.strip small{display:block;color:var(--mute);font-size:13px}
+.mycues{list-style:none;margin:0 0 14px;padding:0}
+.mycues li{padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+.mycues li small{display:block;color:var(--mute);font-size:13px}
+.mycues li.past{opacity:.45;text-decoration:line-through}
+.mycues li.cur{color:#ff8a80;font-weight:500}
+.mycues li.next::before{content:"เตรียม · ";color:var(--fu);font-weight:500}
+.dirlink{display:block;margin-top:18px;padding:14px;border-radius:14px;border:1px dashed var(--line);color:var(--fu);text-decoration:none;text-align:center;font-weight:500}
+@media (prefers-reduced-motion:reduce){#edge,#bar,#full{transition:none}#call,#call.urgent{animation:none;box-shadow:inset 0 0 0 12px #fff}#call.on .mv svg{animation:none}}
 </style>
 </head>
 <body class="idle">
@@ -71,6 +101,7 @@ body.idle #fword{color:var(--mute);font-size:clamp(40px,12vw,96px)}
  <h1 id="pt">คุณถือกล้องไหน</h1>
  <p>เลือกครั้งเดียว มือถือจะจำไว้ ขอบจอจะเป็นสีแดงเมื่อกล้องของคุณออกอากาศ และสีเขียวเมื่อกำลังจะถูกตัดไป</p>
  <div class="grid" id="grid"></div>
+ <a class="dirlink" href="/director">ผู้กำกับ · เปิดหน้าคำสั่ง</a>
 </section>
 
 <div id="app" class="hidden">
@@ -83,6 +114,8 @@ body.idle #fword{color:var(--mute);font-size:clamp(40px,12vw,96px)}
   <span id="now"></span>
  </header>
  <main>
+  <div id="strips"></div>
+  <div id="mycues"></div>
   <div class="listhd">
    <h2 id="evtitle">รายการช็อต</h2>
    <button class="chip" data-f="todo" aria-pressed="true">ยังไม่ได้ถ่าย</button>
@@ -101,6 +134,9 @@ body.idle #fword{color:var(--mute);font-size:clamp(40px,12vw,96px)}
  <div id="fnow"></div>
 </section>
 
+<section id="call" class="hidden" role="alertdialog" aria-live="assertive"></section>
+
+<script src="/cues.js"></script>
 <script>
 (() => {
   // ที่อยู่ของ Shot List (ค่าสาธารณะ เหมือนใน config.js)
@@ -128,7 +164,7 @@ body.idle #fword{color:var(--mute);font-size:clamp(40px,12vw,96px)}
     $('#pick').classList.toggle('hidden', !picking);
     $('#app').classList.toggle('hidden', picking || big);
     $('#full').classList.toggle('hidden', picking || !big);
-    if (picking) { renderPick(); return; }
+    if (picking) { renderPick(); $('#call').className = 'hidden'; return; }
     const [cls, word] = stateOf();
     document.body.className = cls;
     const now = st && st.connected ? `ออกอากาศ: ${nameOf(st.program)} · รอตัด: ${nameOf(st.preview)}` : (online ? 'Mac ยังต่อ ATEM ไม่ได้' : 'มือถือต่อ Mac ไม่ได้ เช็ก Wi-Fi');
@@ -145,11 +181,40 @@ body.idle #fword{color:var(--mute);font-size:clamp(40px,12vw,96px)}
     const ids = Object.keys(names).length ? Object.keys(names) : ['1', '2', '3', '4', '5', '6', '7', '8'];
     $('#grid').innerHTML = ids.map(n => `<button class="cam" data-cam="${n}"><b>${n}</b><span>${esc(names[n] || '')}</span></button>`).join('');
   }
+  /* ---------- คำสั่งจากผู้กำกับ ---------- */
+  const { art, moveArt, cmdText, shortText, groups, MOVES, SIZES } = window.JF;
+  const myCall = () => (st && st.show && st.show.calls && st.show.calls[cam]) || null;
+  let lastCallId = 0;
+  function renderCommands() {
+    if (!cam || !st || !st.show) return;
+    const sh = st.show, gs = groups(sh.rows), c = myCall();
+    // จอกระพริบเมื่อมีคำสั่งที่ยังไม่รับทราบ
+    const el = $('#call');
+    if (c && !c.ack) {
+      const m = MOVES[c.move];
+      el.className = 'on' + (c.urgent ? ' urgent' : '');
+      const html = `<div class="tag">${c.label ? 'ถึงคิวแล้ว' : (c.urgent ? 'เรียกด่วน' : 'มีคำสั่ง')}</div><div class="cno">กล้อง ${cam}</div>
+        <div class="cards">${c.size ? `<div class="card">${art(c.size)}${c.size}<small>${SIZES[c.size]}</small></div>` : ''}${m ? `<div class="card mv">${moveArt(c.move)}${m[0]}<small>${m[1]}</small></div>` : ''}</div>
+        ${c.note ? `<div class="nt">${esc(c.note)}</div>` : ''}<div class="meta">${esc(c.label || 'จากผู้กำกับ')}</div>
+        <button class="ack" data-ack="${c.id}">รับทราบ</button>`;
+      if (el.dataset.id !== String(c.id)) { el.innerHTML = html; el.dataset.id = c.id; }
+      if (c.id !== lastCallId && navigator.vibrate) { try { navigator.vibrate(c.urgent ? [300, 120, 300, 120, 300] : [250, 100, 250]); } catch (e) { /* ignore */ } }
+      lastCallId = c.id;
+    } else { el.className = 'hidden'; el.innerHTML = ''; el.dataset.id = ''; }
+    // แถบ "ตอนนี้" (คำสั่งที่รับทราบแล้ว) และ "เตรียม" (คิวถัดไปของกล้องนี้)
+    let strips = '';
+    if (c && c.ack) strips += `<div class="strip now"><span class="k">ตอนนี้</span>${c.size ? art(c.size) : ''}${c.move ? moveArt(c.move) : ''}<span><b>${esc(cmdText(c) || 'เรียก')}</b> ${esc(c.note)}${c.label ? `<small>${esc(c.label)}</small>` : ''}</span></div>`;
+    const mine = gs.map((g, i) => ({ g, i, r: g.rows.find(r => String(r.cam) === String(cam)) })).filter(x => x.r);
+    const nx = mine.find(x => x.i > sh.cur);
+    if (nx) strips += `<div class="strip sb"><span class="k">เตรียม</span>${nx.r.size ? art(nx.r.size) : ''}${nx.r.move ? moveArt(nx.r.move) : ''}<span><b>${esc(cmdText(nx.r) || 'เรียก')}</b> ${esc(nx.r.note)}<small>${esc(nx.g.seg + ' · ' + nx.g.cue)}</small></span></div>`;
+    $('#strips').innerHTML = strips;
+    $('#mycues').innerHTML = mine.length ? `<div class="listhd"><h2>คิวของกล้อง ${cam} (${mine.length})</h2></div><ol class="mycues">${mine.map(x => {
+      const cls = x.i < sh.cur ? 'past' : x.i === sh.cur ? 'cur' : (nx && nx.i === x.i ? 'next' : '');
+      return `<li class="${cls}">${esc(shortText(x.r))} ${esc(x.r.note)}<small>${esc(x.g.seg + ' · ' + x.g.cue)}</small></li>`;
+    }).join('')}</ol>` : '';
+  }
   function connect() {
-    const es = new EventSource('/events');
-    es.onopen = () => { online = true; render(); };
-    es.onmessage = e => { try { st = JSON.parse(e.data); online = true; render(); } catch (x) { /* ignore */ } };
-    es.onerror = () => { online = false; render(); };
+    window.JF.live(s => { st = s; online = true; render(); renderCommands(); }, o => { online = o; render(); });
   }
 
   /* ---------- รายการช็อต (ดูอย่างเดียว ติ๊กในแอป LINE) ---------- */
@@ -199,11 +264,12 @@ body.idle #fword{color:var(--mute);font-size:clamp(40px,12vw,96px)}
   /* ---------- events ---------- */
   document.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.cam) { cam = +b.dataset.cam; set('tally-cam', String(cam)); render(); }
+    if (b.dataset.cam) { cam = +b.dataset.cam; set('tally-cam', String(cam)); render(); renderCommands(); }
     else if (b.id === 'change') { cam = 0; render(); }
     else if (b.id === 'bigbtn') { big = true; set('tally-big', '1'); render(); }
     else if (b.id === 'fback') { big = false; set('tally-big', '0'); render(); }
     else if (b.dataset.f) { filter = b.dataset.f; set('tally-filter', filter); renderList(); }
+    else if (b.dataset.ack) { b.disabled = true; window.JF.api('ack', { cam, id: +b.dataset.ack }).then(() => { b.disabled = false; }); }
   });
   async function wake() { try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ } }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });

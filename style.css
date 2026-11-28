@@ -204,6 +204,11 @@ main.band{padding-bottom:96px}
 .ev-me select,.ev-people select{min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;flex:1 1 160px}
 .ev-hint{color:var(--mute);font-size:14px;margin:6px 0}
 .ev-hint code{font-size:13px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#14141f}
+.linkbtn{background:none;border:0;padding:10px 0;min-height:44px;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
+.ev-live{display:flex;flex-direction:column;gap:8px}
+.ev-live label{font-weight:500}
+.ev-live input{min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
 .ev-h{font-size:24px;margin:4px 0}
 .ev-sub{font-size:17px;margin:14px 0 4px}
 .ev-now{margin:4px 0 10px;color:var(--mute)}
@@ -275,3 +280,35 @@ main.band{padding-bottom:96px}
 @keyframes evnudge{50%{transform:translate(var(--dx,0),var(--dy,0)) scale(var(--sc,1))}}
 @media (prefers-reduced-motion:reduce){.evcall,.evcall.urgent{animation:none;box-shadow:inset 0 0 0 12px #fff}.evcall .mv{animation:none}}
 .mode-event .bells,.mode-event .cover p,.mode-event .cover .meta{display:none}
+
+/* งานหน้างาน (live-*): Event list อย่างเดียว */
+body.quick .modes,body.quick .meter,body.quick .pct,body.quick .chips,body.quick #shotsview,body.quick .bells,body.quick .fab{display:none}
+.quickstart{margin:0 0 20px;display:flex;flex-direction:column;gap:8px}
+.quickstart h2{margin:0}.quickstart p{margin:0;color:var(--mute)}
+.quickstart label{font-weight:500}
+.quickstart input{min-height:44px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+
+/* จับเวลา / อัตโนมัติ */
+.ev-auto{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.ev-auto.rec{border-color:var(--accent)}
+.ev-auto.play{border-color:var(--alert)}
+.ev-autoclock{font:500 22px/1.2 Kanit,"Noto Sans Thai",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.ev-times{margin:0;padding-left:20px;color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}
+
+/* กล่องมุมกล้องของตากล้อง (แทนจอแดงเต็มจอ) */
+.ev-frame{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0;--eye:var(--paper)}
+.ev-frame .lbl{font-weight:500;font-size:13px;color:var(--mute);margin-bottom:8px}
+.ev-frame .pics{display:flex;gap:10px}
+.ev-frame .pic{flex:2 1 0;display:flex;flex-direction:column;align-items:center;color:var(--ink)}
+.ev-frame .pic.mv{flex:1 1 0;color:var(--accent)}
+.ev-frame .pic .art{width:100%;height:auto}
+.ev-frame .pic b{font:500 24px/1.1 Kanit,"Noto Sans Thai",sans-serif;margin-top:6px}
+.ev-frame .pic small{color:var(--mute);font-size:14px}
+.ev-frame .nt{font:500 19px/1.35 Kanit,"Noto Sans Thai",sans-serif;margin-top:10px;overflow-wrap:anywhere}
+.ev-frame .meta{color:var(--mute);font-size:13px;margin-top:4px}
+.ev-frame.new{border-color:#ffc857;box-shadow:0 0 0 4px #ffc857;animation:evpulse 1s ease-in-out infinite}
+.ev-frame.new .lbl{color:#b07800;font-size:16px}
+.ev-frame.new .pic.mv svg{animation:evnudge 1s ease-in-out infinite}
+@keyframes evpulse{50%{box-shadow:0 0 0 10px rgba(255,200,87,.35)}}
+@media (prefers-color-scheme:dark){.ev-frame.new .lbl{color:#ffc857}}
+@media (prefers-reduced-motion:reduce){.ev-frame.new,.ev-frame.new .pic.mv svg{animation:none}}

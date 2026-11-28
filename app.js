@@ -77,7 +77,7 @@ const S = {
 const saveQueue = () => jset(K.queue, S.queue);
 
 /* ---------- LIFF / auth ---------- */
-const liffUrl = slug => `https://liff.line.me/${CFG.LIFF_ID}${slug ? '?e=' + encodeURIComponent(slug) : ''}`;
+const liffUrl = slug => `https://liff.line.me/${CFG.LIFF_ID}${slug ? '?e=' + encodeURIComponent(slug) : ''}${slug && isQuick(slug) && S.event && S.event.title ? '&t=' + encodeURIComponent(S.event.title) : ''}`;
 const selfUrl = () => location.origin + location.pathname + (S.slug ? '?e=' + encodeURIComponent(S.slug) : '');
 const inClient = () => !DEMO && liff.isInClient();
 
@@ -155,7 +155,7 @@ const demoApi = {
   out(slug, db) {
     const marks = db.marks.filter(m => !m.deleted).sort((a, b) => (a.time < b.time ? -1 : 1));
     return { ok: true, event: slug, ticks: db.ticks, members: db.members, marks, rundown: db.rundown || [], roles: db.roles || {},
-      cur: typeof db.cur === 'number' ? db.cur : -1, calls: db.calls || {}, serverTime: new Date().toISOString() };
+      cur: typeof db.cur === 'number' ? db.cur : -1, calls: db.calls || {}, live: db.live || '', serverTime: new Date().toISOString() };
   },
   async state(slug) {
     await sleep(120); if (S.demoOffline) throw new Error('offline');
@@ -186,6 +186,8 @@ const demoApi = {
       else if (op === 'reset') { db.cur = -1; db.calls = {}; }
       else if (op === 'call') (body.cams || []).forEach((c, i) => send(c, body.size || '', body.move || '', body.note || '', body.urgent, null, '', i));
       else if (op === 'ack') { const c = db.calls[body.cam]; if (!c || c.id !== body.id) return { ok: false, message: 'คำสั่งนี้เก่าแล้ว' }; c.ack = c.ack || t; }
+      else if (op === 'times') { const gs = JF.groups(db.rundown); (body.times || []).forEach((x, k) => { const g = gs[body.from + k]; if (g) g.rows.forEach(r => { r.at = Math.round(x * 10) / 10; }); }); }
+      else if (op === 'live') { let u = String(body.url || '').trim().replace(/\/+$/, ''); if (u && !/^https?:\/\//i.test(u)) u = 'http://' + u; if (u && !/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(u)) return { ok: false, message: 'ที่อยู่ไม่ถูกต้อง ใส่แบบ 192.168.1.50' }; if (/^http:\/\/[^:]+$/i.test(u)) u += ':8080'; db.live = u; }
       else if (op === 'seed') db.rundown = DEMO_RUNDOWN.map(r => ({ seg: r[0], cue: r[1], cam: r[2], size: r[3], move: r[4], note: r[5] }));
       jset(K.demo(body.event), db);
       return { ok: true, state: this.out(body.event, db) };
@@ -279,7 +281,7 @@ function scheduleFlush() { clearTimeout(flushTimer); flushTimer = setTimeout(flu
 function applyServer(st) {
   if (!st || st.event !== S.slug) return;
   S.server = { ticks: st.ticks || {}, members: st.members || [], marks: st.marks || [],
-    rundown: st.rundown || [], roles: st.roles || {}, cur: typeof st.cur === 'number' ? st.cur : -1, calls: st.calls || {} };
+    rundown: st.rundown || [], roles: st.roles || {}, cur: typeof st.cur === 'number' ? st.cur : -1, calls: st.calls || {}, live: st.live || '' };
   jset(K.state(S.slug), S.server);
 }
 
@@ -398,7 +400,7 @@ function page(html) { app.innerHTML = html; S.lastShotsHtml = ''; }
 function coverHtml(ev, extra = '') {
   return `<header class="cover band"><div class="wrap">
    <div class="topline"><a href="${esc(location.pathname)}">‹ งานทั้งหมด</a>${S.user ? `<span class="me">${avatar(S.user)}<span>${esc(S.user.name)}</span></span>` : ''}</div>
-   <h1>Shot List · ${esc(ev.title)}</h1>
+   <h1>${ev.quick ? 'Event list' : 'Shot List'} · ${esc(ev.title)}</h1>
    ${ev.intro ? `<p>${esc(ev.intro)}</p>` : ''}
    <div class="meta">${(ev.tags || [ev.client].filter(Boolean)).map(t => `<span>${esc(t)}</span>`).join('')}${ev.date ? `<span>${esc(fmtDate(ev.date))}</span>` : ''}</div>
    ${extra}</div></header>`;
@@ -420,6 +422,9 @@ async function showIndex() {
   page(`<header class="cover band"><div class="wrap"><img class="brandlogo" src="assets/jaifuu_color-dark.svg" alt="ใจฟู" width="120" height="86"><h1>Shot List</h1><p>เลือกงานที่จะถ่าย ติ๊กช็อตที่ถ่ายแล้ว ทุกคนในทีมเห็นพร้อมกัน</p></div></header>
    ${DEMO ? demoBanner() : ''}
    <main class="band"><div class="wrap">
+    <div class="card quickstart"><h2>เริ่มงานที่หน้างาน</h2><p>ไม่ต้องเตรียมไฟล์ล่วงหน้า ใช้ Event list สั่งกล้องอย่างเดียว เริ่มแล้วกด "ชวนทีมเข้างาน" ส่งลิงก์เข้ากลุ่ม</p>
+     <label for="qs-name">ชื่องาน</label><input id="qs-name" maxlength="80" autocomplete="off" placeholder="เช่น นมัสการวันอาทิตย์">
+     <button class="btn primary" data-act="quick">เริ่มงาน</button></div>
     <h2>งานที่กำลังจะถึง</h2><div class="events">${up.map(e => card(e)).join('') || '<p class="empty">ยังไม่มีงาน</p>'}</div>
     ${past.length ? `<h2 class="sec">งานที่ผ่านมา</h2><div class="events">${past.map(e => card(e, true)).join('')}</div>` : ''}
    </div></main>`);
@@ -440,7 +445,8 @@ function demoBanner() {
 
 function renderEventShell() {
   const ev = S.event;
-  document.title = 'Shot List · ' + ev.title;
+  document.title = (ev.quick ? 'Event list · ' : 'Shot List · ') + ev.title;
+  document.body.classList.toggle('quick', !!ev.quick);
   S.filters = Object.assign(S.filters, jget(K.filters(S.slug), {}));
   const rulesOpen = jget(K.rules(S.slug), true);
   const lists = jget(K.list(S.slug), {});
@@ -451,7 +457,7 @@ function renderEventShell() {
    <div class="bar"><div class="wrap">
     <div class="meter" aria-hidden="true"><i id="meter"></i></div>
     <span class="pct" id="pct"></span>
-    <button class="share" data-act="share">ส่งสรุปเข้ากลุ่ม</button>
+    <button class="share" data-act="share">${ev.quick ? 'ชวนทีมเข้างาน' : 'ส่งสรุปเข้ากลุ่ม'}</button>
     <div class="modes" role="tablist" aria-label="โหมด">
      <button class="mode" role="tab" data-mode="shots">Shot List</button>
      <button class="mode" role="tab" data-mode="event">Event list</button>
@@ -672,6 +678,7 @@ function summary() {
   const missing = shots.filter(s => s.pri === 1 && !viewOf(s.id).done);
   const pct = shots.length ? Math.round(done / shots.length * 100) : 0;
   const link = DEMO ? '' : liffUrl(S.slug);
+  if (ev.quick) return { quick: true, done: 0, total: 0, pct: 0, missing: [], link, text: [`Event list · ${ev.title}`, 'กดลิงก์เข้างาน แล้วเลือกหน้าที่ของคุณ (กล้องไหน / ผู้กำกับ)', link ? '' : null, link ? 'เข้างาน: ' + link : null].filter(x => x !== null).join('\n') };
   const lines = [`Shot List · ${ev.title}`, `ถ่ายแล้ว ${done}/${shots.length} (${pct}%)`];
   if (missing.length) {
     lines.push(`ยังขาดช็อตต้องมี ${missing.length} ช็อต:`);
@@ -682,6 +689,12 @@ function summary() {
   return { done, total: shots.length, pct, missing, link, text: lines.join('\n') };
 }
 function flexMessage(sm) {
+  if (sm.quick) return { type: 'flex', altText: `Event list · ${S.event.title}`, contents: { type: 'bubble',
+    header: { type: 'box', layout: 'vertical', backgroundColor: TH.primary, paddingAll: '16px', contents: [
+      { type: 'text', text: 'Event list', color: '#FFFFFFCC', size: 'xs' },
+      { type: 'text', text: S.event.title, color: '#FFFFFF', weight: 'bold', size: 'lg', wrap: true }] },
+    body: { type: 'box', layout: 'vertical', contents: [{ type: 'text', text: 'กดเข้างาน แล้วเลือกหน้าที่ของคุณ', size: 'sm', wrap: true }] },
+    footer: { type: 'box', layout: 'vertical', contents: [{ type: 'button', style: 'primary', color: TH.primary, height: 'sm', action: { type: 'uri', label: 'เข้างาน', uri: sm.link } }] } } };
   const rows = sm.missing.slice(0, 10).map(s => ({ type: 'text', text: '• ' + s.title, size: 'sm', wrap: true, color: '#333333' }));
   if (sm.missing.length > 10) rows.push({ type: 'text', text: `และอีก ${sm.missing.length - 10} ช็อต`, size: 'xs', color: '#888888' });
   const bubble = {
@@ -722,9 +735,75 @@ const myCam = () => { const r = myRole(); return r.startsWith('cam') ? +r.slice(
 const hasDirector = () => Object.values(S.server.roles || {}).includes('dir');
 const isDirector = () => myRole() === 'dir' || !hasDirector();
 const pollMs = () => { const r = myRole(); return r === 'dir' || r.startsWith('cam') ? 3000 : POLL_MS; };
-const EV = { cams: new Set(), size: '', move: '', note: '', resetAt: 0 };
+const EV = { cams: new Set(), size: '', move: '', note: '', resetAt: 0, liveEdit: false };
+// ที่อยู่ไฟแทลลี่: ผู้กำกับตั้งในแอป (เก็บใน Sheet) ถ้ายังไม่ตั้ง ใช้ค่าจากไฟล์งาน
+/* จับเวลาตอนซ้อม + เลื่อนคิวอัตโนมัติ (ทำงานบนมือถือผู้กำกับ ต้องเปิดแอปค้างไว้) */
+const AUTO = { mode: '', seg: '', from: 0, to: 0, times: [], t0: 0, busy: false, lock: null };
+const AUTO_LEAD = 3000; // ส่งก่อนถึงท่อนจริง 3 วิ ชดเชยเวลาที่คำสั่งเดินทางผ่าน Sheet
+const mss = ms => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function songAt(gs, i) {
+  if (!gs[i]) return null;
+  let from = i, to = i;
+  while (from > 0 && gs[from - 1].seg === gs[i].seg) from--;
+  while (to < gs.length - 1 && gs[to + 1].seg === gs[i].seg) to++;
+  const times = gs.slice(from, to + 1).map(g => { const r = g.rows.find(x => typeof x.at === 'number'); return r ? r.at : null; });
+  return { seg: gs[i].seg, from, to, times, ready: times.every(x => x !== null) };
+}
+// เพลงที่ปุ่มจับเวลา/อัตโนมัติใช้: เพลงถัดไปถ้าคิวต่อไปคือต้นเพลง ไม่งั้นเพลงที่กำลังเล่น
+function autoSong(gs, cur) {
+  const nx = gs[cur + 1];
+  if (nx && (cur < 0 || gs[cur].seg !== nx.seg)) return Object.assign(songAt(gs, cur + 1), { start: true });
+  return cur >= 0 ? Object.assign(songAt(gs, cur), { start: false }) : null;
+}
+async function autoWake(on) {
+  try {
+    if (on && navigator.wakeLock && !AUTO.lock) AUTO.lock = await navigator.wakeLock.request('screen');
+    if (!on && AUTO.lock) { AUTO.lock.release(); AUTO.lock = null; }
+  } catch (e) { /* ignore */ }
+}
+function autoStop(msg) { AUTO.mode = ''; autoWake(false); if (msg) toast(msg); renderEventList(); }
+function autoHtml(gs, cur) {
+  const s = autoSong(gs, cur);
+  if (AUTO.mode === 'rec') {
+    const n = AUTO.times.length, g = gs[AUTO.from + n];
+    return `<div class="ev-card ev-auto rec"><b>จับเวลา: ${esc(AUTO.seg)}</b><p class="ev-hint">เปิดเพลงแล้วแตะปุ่มใหญ่ตอนเริ่มเพลง จากนั้นแตะทุกครั้งที่ถึงท่อนใหม่ (ยังไม่ส่งคำสั่งให้กล้อง)</p>
+      <div class="ev-autoclock" id="ev-autoclock">${n ? '' : 'รอเริ่ม'}</div>
+      <button class="ev-gobtn" data-ev="rectap">${n ? 'ถึงแล้ว' : 'เริ่ม (กดพร้อมเพลง)'}<small>${esc(g ? g.cue : '')}</small></button>
+      <ol class="ev-times">${AUTO.times.map((x, k) => `<li>${mss(x * 1000)} · ${esc(gs[AUTO.from + k].cue)}</li>`).join('')}</ol>
+      <button class="btn" data-ev="autostop">ยกเลิก</button></div>`;
+  }
+  if (AUTO.mode === 'play') {
+    return `<div class="ev-card ev-auto play"><b>อัตโนมัติ: ${esc(AUTO.seg)}</b><div class="ev-autoclock" id="ev-autoclock"></div>
+      <p class="ev-hint">วงเล่นไม่ตรง กด ถัดไป / ◀ แทรกได้ เวลาจะนับต่อจากท่อนนั้น</p><button class="btn" data-ev="autostop">หยุดอัตโนมัติ</button></div>`;
+  }
+  if (!s) return '';
+  const len = s.ready ? s.times[s.times.length - 1] : 0;
+  return `<div class="ev-card ev-auto"><b>${esc(s.seg)}</b><p class="ev-hint">${s.ready ? `จับเวลาไว้แล้ว ${s.times.length} ท่อน (ท่อนสุดท้ายเริ่มที่ ${mss(len * 1000)})` : 'ยังไม่ได้จับเวลา จับครั้งเดียวตอนซ้อม แล้วให้คิวเลื่อนเองได้'}</p>
+    <div class="ev-row">${s.ready ? `<button class="btn primary" data-ev="autoplay">${s.start ? '▶ เริ่มเพลงอัตโนมัติ' : '▶ เลื่อนอัตโนมัติต่อ'}</button>` : ''}<button class="btn" data-ev="autorec">${s.ready ? 'จับเวลาใหม่' : 'จับเวลาตอนซ้อม'}</button></div></div>`;
+}
+function autoTick() {
+  const el = $('#ev-autoclock');
+  if (AUTO.mode === 'rec') { if (el && AUTO.times.length) el.textContent = mss(Date.now() - AUTO.t0); return; }
+  if (AUTO.mode !== 'play' || !S.server) return;
+  const gs = JFX.groups(S.server.rundown || []), cur = S.server.cur, nx = cur + 1, ms = Date.now() - AUTO.t0;
+  if (cur > AUTO.to || cur < AUTO.from - 1 || !gs[AUTO.to] || gs[AUTO.to].seg !== AUTO.seg) return autoStop('ออกจากเพลงแล้ว หยุดอัตโนมัติ');
+  if (nx > AUTO.to) { if (el) el.textContent = `${mss(ms)} · ท่อนสุดท้ายแล้ว`; if (ms > AUTO.times[AUTO.times.length - 1] * 1000 + 15000) autoStop('จบเพลง หยุดอัตโนมัติ'); return; }
+  const due = AUTO.times[nx - AUTO.from] * 1000;
+  if (el) el.textContent = `${mss(ms)} · ถัดไป "${gs[nx].cue}" ใน ${mss(due - ms)}`;
+  if (ms >= due - AUTO_LEAD && !AUTO.busy) { AUTO.busy = true; showOp('go').finally(() => { AUTO.busy = false; }); }
+}
+setInterval(autoTick, 250);
+// กดถัดไป/ย้อนเองระหว่างอัตโนมัติ: นับเวลาต่อจากท่อนที่กดไป
+function autoReanchor() {
+  if (AUTO.mode !== 'play' || !S.server) return;
+  const c = S.server.cur;
+  if (c < AUTO.from || c > AUTO.to) return autoStop('ออกจากเพลงแล้ว หยุดอัตโนมัติ');
+  AUTO.t0 = Date.now() - AUTO.times[c - AUTO.from] * 1000;
+}
+const liveUrl = () => (S.server && S.server.live) || (S.event.live && S.event.live.url) || '';
 const PRESETS_EV = ['เน้นวาทยกร', 'มือกับระฆัง', 'หน้าผู้ชม', 'วงเด็ก', 'เตรียมโค้งคำนับ', 'กลับมาที่เวที', 'ค้างนิ่ง'];
 function currentMode() {
+  if (S.event && S.event.quick) return 'event';
   if (S.mode) return S.mode;
   const saved = jget('jfsl:mode:' + S.slug, '');
   if (saved) return saved;
@@ -764,7 +843,7 @@ function renderEventList() {
   renderCamCall();
   if (!box.firstChild) box.innerHTML = '<div id="ev-role"></div><div id="ev-body"></div><div id="ev-call"></div><div id="ev-roles"></div>';
   const role = myRole(), cam = myCam(), sh = Object.assign({ rundown: [], roles: {}, cur: -1, calls: {} }, S.server), gs = JFX.groups(sh.rundown), cur = sh.cur;
-  const live = S.event.live && S.event.live.url;
+  const live = liveUrl(), dir = isDirector();
 
   // หน้าที่ของฉัน
   const opts = [['', 'ยังไม่ได้เลือก'], ['insert', 'เก็บภาพ insert'], ...camList().map(c => ['cam' + c, `กล้องไลฟ์ ${c}`])];
@@ -772,7 +851,11 @@ function renderEventList() {
   setHtml($('#ev-role'), `<div class="ev-card ev-me"><label for="ev-myrole">หน้าที่ของฉัน</label>
     <select id="ev-myrole" data-role-user="${esc(S.user.userId)}">${opts.map(([v, t]) => `<option value="${v}" ${role === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}${role === 'dir' && !opts.some(o => o[0] === 'dir') ? '<option value="dir" selected>ผู้กำกับ</option>' : ''}</select>
     ${live ? `<button class="btn" data-ev="live">ไฟแทลลี่</button>` : ''}</div>
-    ${live && S.event.live.wifi ? `<p class="ev-hint">ไฟแทลลี่ใช้ได้เมื่อต่อ Wi-Fi "${esc(S.event.live.wifi)}" เท่านั้น</p>` : live ? '<p class="ev-hint">ไฟแทลลี่ใช้ได้เมื่อต่อ Wi-Fi วงเดียวกับ Mac ห้องคอนโทรลเท่านั้น</p>' : ''}`);
+    ${live && S.event.live && S.event.live.wifi ? `<p class="ev-hint">ไฟแทลลี่ใช้ได้เมื่อต่อ Wi-Fi "${esc(S.event.live.wifi)}" เท่านั้น</p>` : live ? '<p class="ev-hint">ไฟแทลลี่ใช้ได้เมื่อต่อ Wi-Fi วงเดียวกับคอมที่ต่อ ATEM เท่านั้น</p>' : ''}
+    ${dir && EV.liveEdit ? `<div class="ev-card ev-live"><label for="ev-live">ที่อยู่ไฟแทลลี่ (ดูจากหน้าต่างดำบนคอมที่ต่อ ATEM)</label>
+      <input id="ev-live" inputmode="url" autocomplete="off" placeholder="เช่น 192.168.1.50" value="${esc(live.replace(/^http:\/\//, '').replace(/:8080$/, ''))}">
+      <div class="ev-row"><button class="btn primary" data-ev="livesave">บันทึก</button><button class="btn" data-ev="livecancel">ยกเลิก</button></div></div>`
+      : dir ? `<p class="ev-hint"><button class="linkbtn" data-ev="liveedit">${live ? 'แก้ที่อยู่ไฟแทลลี่' : 'ตั้งที่อยู่ไฟแทลลี่'}</button>${live ? ' · ' + esc(live) : ''}</p>` : ''}`);
 
   // สถานะคิวของแต่ละกล้องในคิวที่ i
   const chip = (i, r) => { const c = sh.calls[r.cam]; const st = c && c.cue === i ? (c.ack ? 'ok' : 'wait') : ''; return `<span class="ev-cmd ${st}">กล้อง ${r.cam} ${cmdLine(r)}${st === 'ok' ? ' ✓' : ''}</span>`; };
@@ -796,6 +879,7 @@ function renderEventList() {
     const nx = gs[cur + 1];
     body = `<div class="ev-go"><button class="btn ev-back" data-ev="back" aria-label="ย้อนคิว">◀</button>
       <button class="ev-gobtn" data-ev="go" ${nx ? '' : 'disabled'}>ถัดไป<small>${nx ? esc(nx.seg + ' · ' + nx.cue) : 'จบคิวแล้ว'}</small></button></div>
+      ${gs.length ? autoHtml(gs, cur) : ''}
       ${gs.length ? cueList(0) : empty}
       ${gs.length ? `<button class="btn ev-reset" data-ev="reset">${Date.now() - EV.resetAt < 4000 ? 'กดอีกครั้งเพื่อเริ่มใหม่' : 'เริ่มคิวใหม่จากต้น'}</button>` : ''}`;
   } else if (cam) {
@@ -803,11 +887,16 @@ function renderEventList() {
     const mine = gs.map((g, i) => ({ g, i, r: g.rows.find(r => +r.cam === cam) })).filter(x => x.r);
     const nx = mine.find(x => x.i > cur);
     let strips = '';
-    if (c && c.ack) strips += `<div class="ev-strip now"><span class="k">ตอนนี้</span>${c.size ? JFX.art(c.size) : ''}${c.move ? JFX.moveArt(c.move) : ''}<span><b>${esc(JFX.cmdText(c) || 'เรียก')}</b> ${esc(c.note)}${c.label ? `<small>${esc(c.label)}</small>` : ''}</span></div>`;
+    if (c) {
+      const fresh = Date.now() < (EV.newUntil || 0), m = JFX.MOVES[c.move];
+      strips += `<div class="ev-frame${fresh ? ' new' : ''}"><div class="lbl">${fresh ? (c.urgent ? 'เรียกด่วน!' : c.label ? 'ถึงคิวแล้ว' : 'คำสั่งใหม่จากผู้กำกับ') : 'มุมกล้องของคุณตอนนี้'}</div>
+        <div class="pics">${c.size ? `<div class="pic">${JFX.art(c.size)}<b>${c.size}</b><small>${JFX.SIZES[c.size] || ''}</small></div>` : ''}${m ? `<div class="pic mv">${JFX.moveArt(c.move)}<b>${m[0]}</b><small>${m[1]}</small></div>` : ''}</div>
+        ${c.note ? `<div class="nt">${esc(c.note)}</div>` : ''}<div class="meta">${esc(c.label || 'จากผู้กำกับ ' + (c.by || ''))}</div></div>`;
+    }
     if (nx) strips += `<div class="ev-strip sb"><span class="k">เตรียม</span>${nx.r.size ? JFX.art(nx.r.size) : ''}${nx.r.move ? JFX.moveArt(nx.r.move) : ''}<span><b>${esc(JFX.cmdText(nx.r) || 'เรียก')}</b> ${esc(nx.r.note)}<small>${esc(nx.g.seg + ' · ' + nx.g.cue)}</small></span></div>`;
     body = `<h2 class="ev-h">กล้อง ${cam}</h2>${nowLine}${strips}${gs.length ? `<h3 class="ev-sub">คิวของกล้อง ${cam} (${mine.length})</h3>${cueList(cam) || '<p class="ev-hint">ยังไม่มีคิวของกล้องนี้</p>'}` : empty}`;
   } else {
-    body = `${nowLine}<div class="ev-card"><b>${role === 'insert' ? 'คุณเก็บภาพ insert' : 'เลือกหน้าที่ของคุณด้านบน'}</b><p class="ev-hint">ภาพ insert ติ๊กในแท็บ Shot List ส่วนคิวด้านล่างไว้ดูว่าโชว์อยู่ช่วงไหน</p><button class="btn" data-mode="shots">ไป Shot List</button></div>${gs.length ? cueList(0) : ''}`;
+    body = `${nowLine}<div class="ev-card"><b>${role === 'insert' ? 'คุณเก็บภาพ insert' : 'เลือกหน้าที่ของคุณด้านบน'}</b>${S.event.quick ? '' : '<p class="ev-hint">ภาพ insert ติ๊กในแท็บ Shot List ส่วนคิวด้านล่างไว้ดูว่าโชว์อยู่ช่วงไหน</p><button class="btn" data-mode="shots">ไป Shot List</button>'}</div>${gs.length ? cueList(0) : ''}`;
   }
   setHtml($('#ev-body'), body);
 
@@ -837,25 +926,42 @@ function renderEventList() {
 }
 
 /* จอกระพริบของกล้องไลฟ์ ขึ้นทุกโหมด (แม้อยู่ในแท็บ Shot List) จนกว่าจะกดรับทราบ */
+// คำสั่งถึงกล้อง: แสดงในกล่องมุมกล้อง (เรืองสีเหลือง 6 วิ) ไม่บังจอ ไม่ต้องกดรับทราบ ไม่สั่น (มือถือติดขากล้อง)
 function renderCamCall() {
-  const el = $('#evcall'); if (!el) return;
+  const el = $('#evcall'); if (el) { el.hidden = true; el.innerHTML = ''; }
   const cam = myCam(), c = cam && S.server.calls && S.server.calls[cam];
-  if (!c || c.ack) { el.hidden = true; el.innerHTML = ''; el.dataset.id = ''; return; }
-  if (el.dataset.id === String(c.id) && !el.hidden) return;
-  const m = JFX.MOVES[c.move];
-  el.className = 'evcall' + (c.urgent ? ' urgent' : '');
-  el.innerHTML = `<div class="tag">${c.label ? 'ถึงคิวแล้ว' : c.urgent ? 'เรียกด่วน' : 'มีคำสั่ง'}</div><div class="cno">กล้อง ${cam}</div>
-    <div class="cards">${c.size ? `<div class="card">${JFX.art(c.size)}${c.size}<small>${JFX.SIZES[c.size]}</small></div>` : ''}${m ? `<div class="card mvc">${JFX.moveArt(c.move)}${m[0]}<small>${m[1]}</small></div>` : ''}</div>
-    ${c.note ? `<div class="nt">${esc(c.note)}</div>` : ''}<div class="meta">${esc(c.label || 'จากผู้กำกับ ' + (c.by || ''))}</div>
-    <button class="ack" data-ev="ack" data-cam="${cam}" data-id="${c.id}">รับทราบ</button>`;
-  el.dataset.id = c.id; el.hidden = false;
-  if (S.evCallShown !== c.id && navigator.vibrate) { try { navigator.vibrate(c.urgent ? [300, 120, 300, 120, 300] : [250, 100, 250]); } catch (e) { /* ignore */ } }
+  if (!c || S.evCallShown === c.id) return;
+  const first = S.evCallShown === undefined;
   S.evCallShown = c.id;
+  if (first) return; // เปิดแอปมาเจอคำสั่งเดิม ไม่ต้องเรือง
+  EV.newUntil = Date.now() + 6000; setTimeout(renderEventList, 6100);
+  if (currentMode() !== 'event') toast(`คำสั่งใหม่ กล้อง ${cam}: ${JFX.cmdText(c) || 'เรียก'}${c.note ? ' · ' + c.note : ''}`);
 }
 
 async function onEventClick(t) {
   const a = t.dataset.ev;
-  if (a === 'go' || a === 'back' || a === 'seed') { t.disabled = true; await showOp(a); t.disabled = false; }
+  if (a === 'go' || a === 'back' || a === 'seed') { t.disabled = true; await showOp(a); t.disabled = false; if (a !== 'seed') autoReanchor(); }
+  else if (a === 'autorec' || a === 'autoplay') {
+    const gs = JFX.groups(S.server.rundown || []), s = autoSong(gs, S.server.cur);
+    if (!s) return;
+    Object.assign(AUTO, { seg: s.seg, from: s.from, to: s.to, busy: false });
+    if (a === 'autorec') { Object.assign(AUTO, { mode: 'rec', times: [], t0: 0 }); autoWake(true); renderEventList(); return; }
+    AUTO.times = s.times;
+    if (s.start) { t.disabled = true; const r = await showOp('go'); if (!r.ok) return; }
+    AUTO.mode = 'play'; AUTO.t0 = Date.now() - AUTO.times[Math.max(0, S.server.cur - AUTO.from)] * 1000;
+    autoWake(true); renderEventList();
+  }
+  else if (a === 'rectap') {
+    const now = Date.now();
+    if (!AUTO.times.length) AUTO.t0 = now;
+    AUTO.times.push(Math.round((now - AUTO.t0) / 100) / 10);
+    if (AUTO.times.length > AUTO.to - AUTO.from) {
+      const times = AUTO.times.slice(); AUTO.mode = ''; autoWake(false); renderEventList();
+      const r = await showOp('times', { from: AUTO.from, times });
+      if (r.ok) toast(`บันทึกเวลา ${times.length} ท่อนแล้ว กด "เริ่มเพลงอัตโนมัติ" ตอนเล่นจริง`);
+    } else renderEventList();
+  }
+  else if (a === 'autostop') autoStop();
   else if (a === 'reset') {
     if (Date.now() - EV.resetAt > 4000) { EV.resetAt = Date.now(); renderEventList(); setTimeout(renderEventList, 4100); return; }
     EV.resetAt = 0; await showOp('reset');
@@ -868,7 +974,13 @@ async function onEventClick(t) {
     const r = await showOp('ack', { cam, id: +t.dataset.id });
     if (!r.ok && c && r.message !== 'คำสั่งนี้เก่าแล้ว') { c.ack = null; renderEventList(); }
   }
-  else if (a === 'live') openUrl(S.event.live && S.event.live.url);
+  else if (a === 'live') openUrl(liveUrl());
+  else if (a === 'liveedit') { EV.liveEdit = true; renderEventList(); const i = $('#ev-live'); if (i) i.focus(); }
+  else if (a === 'livecancel') { EV.liveEdit = false; renderEventList(); }
+  else if (a === 'livesave') {
+    const i = $('#ev-live'), r = await showOp('live', { url: i ? i.value : '' });
+    if (r.ok) { EV.liveEdit = false; renderEventList(); toast('บันทึกแล้ว ทุกคนจะเห็นลิงก์ใหม่ในไม่กี่วินาที'); }
+  }
   else if (a === 'cam') { const c = +t.dataset.cam; EV.cams.has(c) ? EV.cams.delete(c) : EV.cams.add(c); renderEventList(); }
   else if (a === 'camall') { EV.cams = EV.cams.size === camList().length ? new Set() : new Set(camList()); renderEventList(); }
   else if (a === 'size') { EV.size = t.dataset.v; renderEventList(); }
@@ -921,6 +1033,12 @@ document.addEventListener('click', e => {
   else if (act === 'plus' || act === 'minus') { if (act === 'plus' || viewOf(id).takes > 0) enqueue('takes', id, act === 'plus' ? 1 : -1); }
   else if (act === 'assign') openAssign(id);
   else if (act === 'share') share();
+  else if (act === 'quick') {
+    const name = ($('#qs-name') && $('#qs-name').value.trim()) || 'งานหน้างาน', d = new Date();
+    const ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+    const slug = `live-${ymd}-${Math.random().toString(36).slice(2, 6).padEnd(4, '0')}`;
+    location.href = `${location.pathname}?e=${slug}&t=${encodeURIComponent(name.slice(0, 80))}`;
+  }
   else if (act === 'sync') sync();
   else if (act === 'login') liff.login({ redirectUri: selfUrl() });
   else if (act === 'relogin') relogin();
@@ -951,17 +1069,25 @@ document.addEventListener('toggle', e => {
 document.addEventListener('input', e => { if (e.target.id === 'ev-note') EV.note = e.target.value; });
 
 /* ---------- boot ---------- */
-function slugFromUrl() {
+function urlParam(name) {
   const q = new URLSearchParams(location.search);
-  let e = q.get('e');
-  if (!e && q.get('liff.state')) { // ก่อน LIFF เปลี่ยน URL ให้ query จะอยู่ใน liff.state
+  let v = q.get(name);
+  if (!v && q.get('liff.state')) { // ก่อน LIFF เปลี่ยน URL ให้ query จะอยู่ใน liff.state
     const st = q.get('liff.state'); const i = st.indexOf('?');
-    if (i >= 0) e = new URLSearchParams(st.slice(i)).get('e');
+    if (i >= 0) v = new URLSearchParams(st.slice(i)).get(name);
   }
-  return (e || '').trim().toLowerCase();
+  return v || '';
+}
+function slugFromUrl() { return urlParam('e').trim().toLowerCase(); }
+/* งานหน้างาน: รหัสขึ้นต้น live- ไม่ต้องมีไฟล์ events/*.json ใช้เฉพาะ Event list ชื่องานมากับลิงก์ (?t=) */
+const isQuick = slug => /^live-/.test(slug || '');
+function quickEvent(slug) {
+  const m = slug.match(/^live-(\d{4})(\d{2})(\d{2})/);
+  return { slug, title: urlParam('t').slice(0, 80) || 'งานหน้างาน', date: m ? `${m[1]}-${m[2]}-${m[3]}` : '', shots: [], sections: [], quick: true };
 }
 
 async function loadEvent(slug) {
+  if (isQuick(slug)) return quickEvent(slug);
   try {
     const ev = await http(`events/${encodeURIComponent(slug)}.json`, { cache: 'no-cache' }, 15000);
     jset(K.event(slug), ev); return ev;

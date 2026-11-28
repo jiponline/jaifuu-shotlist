@@ -305,17 +305,27 @@ async function sync() {
 }
 
 /* ---------- theme + icons ---------- */
-const TH = { primary: '#0e4a37', accent: '#c99a2e', accent2: '#f0cf73', alert: '#c4122f', icon: 'bell' };
+/* สีเริ่มต้น = แบรนด์ใจฟู (Design System "JAIFUU") งานไหนใส่ theme ใน event JSON จะใช้สีของงานนั้นแทน */
+const BRAND = { primary: '#14141f', accent: '#f2a900', accent2: '#ffc857', alert: '#b3261e', icon: 'bell' };
+const TH = Object.assign({}, BRAND);
 function applyTheme(t) {
   t = t || {};
-  for (const k of ['primary', 'accent', 'accent2', 'alert']) TH[k] = HEX.test(t[k] || '') ? t[k] : TH[k];
-  if (t.icon) TH.icon = t.icon;
-  const r = document.documentElement.style, p = TH.primary;
+  const root = document.documentElement, r = root.style;
+  for (const k of ['primary', 'accent', 'accent2', 'alert']) TH[k] = HEX.test(t[k] || '') ? t[k] : BRAND[k];
+  TH.icon = t.icon || BRAND.icon;
+  const m = $('meta[name=theme-color]');
+  if (!HEX.test(t.primary || '')) { // ไม่มีสีประจำงาน: ใช้สีแบรนด์จาก style.css ตรงๆ
+    ['--primary', '--accent', '--accent2', '--alert', '--paper-l', '--line-l', '--done-l', '--bg-d', '--paper-d', '--line-d', '--done-d'].forEach(v => r.removeProperty(v));
+    root.removeAttribute('data-themed');
+    if (m) m.content = BRAND.primary;
+    return;
+  }
+  const p = TH.primary;
   r.setProperty('--primary', p); r.setProperty('--accent', TH.accent); r.setProperty('--accent2', TH.accent2); r.setProperty('--alert', TH.alert);
   r.setProperty('--paper-l', mix(p, '#ffffff', .05)); r.setProperty('--line-l', mix(p, '#ffffff', .16)); r.setProperty('--done-l', mix(p, '#ffffff', .11));
   r.setProperty('--bg-d', mix(p, '#080808', .14)); r.setProperty('--paper-d', mix(p, '#141414', .24)); r.setProperty('--line-d', mix(p, '#262626', .32)); r.setProperty('--done-d', mix(p, '#121212', .42));
-  document.documentElement.setAttribute('data-themed', '');
-  const m = $('meta[name=theme-color]'); if (m) m.content = p;
+  root.setAttribute('data-themed', '');
+  if (m) m.content = p;
 }
 /* รูปประจำหมวด: ชื่อรูปใส่ใน theme.icon หรือ sections[].icon ของ event JSON */
 const ICONS = {
@@ -377,7 +387,7 @@ async function showIndex() {
   const up = list.filter(e => (e.date || '') >= today).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
   const past = list.filter(e => (e.date || '') < today).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const card = (e, old) => SLUG.test(e.slug || '') ? `<a class="evcard${old ? ' past' : ''}" href="?e=${encodeURIComponent(e.slug)}"><i style="background:${HEX.test(e.color || '') ? e.color : TH.primary}"></i><span><b>${esc(e.title)}</b><small>${esc([e.client, e.date && fmtDate(e.date)].filter(Boolean).join(' · '))}</small></span></a>` : '';
-  page(`<header class="cover band"><div class="wrap"><h1>JAIFUU Shot List</h1><p>เลือกงานที่จะถ่าย ติ๊กช็อตที่ถ่ายแล้ว ทุกคนในทีมเห็นพร้อมกัน</p></div></header>
+  page(`<header class="cover band"><div class="wrap"><img class="brandlogo" src="assets/jaifuu_color-dark.svg" alt="ใจฟู" width="120" height="86"><h1>Shot List</h1><p>เลือกงานที่จะถ่าย ติ๊กช็อตที่ถ่ายแล้ว ทุกคนในทีมเห็นพร้อมกัน</p></div></header>
    ${DEMO ? demoBanner() : ''}
    <main class="band"><div class="wrap">
     <h2>งานที่กำลังจะถึง</h2><div class="events">${up.map(e => card(e)).join('') || '<p class="empty">ยังไม่มีงาน</p>'}</div>

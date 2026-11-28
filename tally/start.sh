@@ -1,10 +1,10 @@
 #!/bin/bash
 # เปิดไฟแทลลี่ + ลิงก์ https สำหรับมือถือที่ใช้เน็ตมือถือ (ผ่าน Cloudflare)
-# ใช้:  bash tally/start.sh            (ATEM 192.168.1.105)
+# ใช้:  bash tally/start.sh            (หา ATEM เอง)
 #       bash tally/start.sh 192.168.10.240
 # หยุด: กด Ctrl+C
 cd "$(dirname "$0")/.." || exit 1
-ATEM="${1:-192.168.1.105}"
+ATEM="${1:-auto}"
 LOG="$(mktemp -t jaifuu-tunnel)"
 
 tally/.venv/bin/python -u tally/tally.py "$ATEM" &

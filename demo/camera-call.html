@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>เดโมเรียกตากล้อง</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
+<style>
+/* เดโมจำลองในเครื่อง: คนสั่งเรียกกล้อง → มือถือกล้องนั้นกระพริบ → กดรับทราบ
+   ไม่ได้ต่อกับ Sheet จริง ใช้หน่วงเวลาสุ่ม 1.5–3.5 วิ เพื่อให้เห็นความช้าจริงของระบบ */
+:root{--primary:#0e4a37;--accent:#c99a2e;--accent2:#f0cf73;--alert:#c4122f;
+ --bg:#fff;--paper:#f3f6f4;--ink:#10201a;--mute:#4f625a;--line:#d8e1dc;--done:#e7f2ec;--accent-ink:#7a5a10;--alert-ink:#c4122f}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1511;--paper:#13211b;--ink:#eef4f0;--mute:#a9bab2;--line:#24372e;--done:#173126;--accent-ink:#f0cf73;--alert-ink:#ff6b80}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans Thai",system-ui,sans-serif}
+h1,h2,h3{font-family:Prompt,sans-serif;margin:0;letter-spacing:-.01em}
+button{font:inherit;color:inherit;cursor:pointer}
+.top{background:var(--primary);color:#fff;padding:20px max(4vw,16px) 18px}
+.top h1{font-size:clamp(24px,4.5vw,36px)}
+.top p{margin:6px 0 0;color:#d9eadf;max-width:70ch}
+.stage{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:24px;padding:20px max(4vw,16px) 40px;max-width:1280px;margin:0 auto}
+@media(max-width:860px){.stage{grid-template-columns:1fr}}
+
+/* director panel */
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:16px;align-self:start;position:sticky;top:12px}
+@media(max-width:860px){.panel{position:static}}
+.panel h2{font-size:22px}
+.lbl{font:600 14px Prompt,sans-serif;color:var(--mute);margin:14px 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.opt{min-height:44px;padding:6px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:500}
+.opt[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:#fff}
+.opt.cam{min-width:72px;font:600 16px Prompt,sans-serif}
+.opt small{display:block;font:400 12px "IBM Plex Sans Thai",sans-serif;opacity:.8}
+.note{width:100%;min-height:46px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:500 16px "IBM Plex Sans Thai",sans-serif}
+.preset{min-height:36px;padding:4px 10px;border-radius:999px;border:1px dashed var(--line);background:none;font-size:14px;color:var(--mute)}
+.send{display:flex;gap:8px;margin-top:16px}
+.go{flex:1;min-height:56px;border-radius:14px;border:0;background:var(--accent);color:#1a1200;font:700 19px Prompt,sans-serif}
+.go.urgent{flex:0 0 auto;padding:0 16px;background:var(--alert);color:#fff;font-size:16px}
+.go:disabled{opacity:.45;cursor:not-allowed}
+.log{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:6px;max-height:260px;overflow:auto}
+.log li{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:baseline;padding:8px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:14px}
+.log b{font-family:Prompt,sans-serif}
+.log .st{font-size:13px;color:var(--mute);white-space:nowrap}
+.log .st.ok{color:#1a7f4b;font-weight:600}
+.log .st.wait{color:var(--accent-ink)}
+.log .sub{grid-column:2/-1;color:var(--mute);font-size:13px}
+.hint{font-size:13px;color:var(--mute);margin:12px 0 0}
+
+/* phones */
+.phones{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:20px;align-content:start}
+.phone{position:relative;border:10px solid #1c1c1e;border-radius:34px;background:var(--bg);height:560px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.phone .cap{position:absolute;top:-6px;left:50%;transform:translateX(-50%);width:90px;height:18px;background:#1c1c1e;border-radius:0 0 12px 12px;z-index:5}
+.who{text-align:center;font:600 15px Prompt,sans-serif;margin-top:8px}
+.who small{display:block;font:400 13px "IBM Plex Sans Thai",sans-serif;color:var(--mute)}
+.app{height:100%;overflow:hidden;font-size:13px}
+.app .cv{background:var(--primary);color:#fff;padding:24px 12px 10px}
+.app .cv b{font:600 15px Prompt,sans-serif;display:block}
+.app .cv span{font-size:12px;color:#cfe3d7}
+.strip{display:none;align-items:center;gap:8px;padding:8px 10px;background:var(--done);border-bottom:2px solid var(--accent);font-size:13px}
+.strip.on{display:flex}
+.strip i{font-style:normal;font:600 12px Prompt,sans-serif;background:var(--accent);color:#1a1200;border-radius:6px;padding:1px 6px}
+.app .sh{display:flex;gap:8px;padding:9px 10px;border-bottom:1px solid var(--line)}
+.app .sh .tk{width:22px;height:22px;border:2px solid var(--accent);border-radius:6px;flex:none}
+.app .sh.dn .tk{background:var(--accent)}
+.app .sh p{margin:0;line-height:1.35}
+.app .sh small{color:var(--mute)}
+
+/* the call overlay */
+.call{position:absolute;inset:0;z-index:4;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 16px;color:#fff;background:var(--alert)}
+.call.on{display:flex;animation:flash 1.2s steps(1,end) infinite}
+.call.urgent.on{animation-duration:.7s}
+@keyframes flash{0%{background:var(--alert)}50%{background:#7a0718}}
+.call .cam{font:700 44px/1 Prompt,sans-serif}
+.call .size{font:700 30px/1.15 Prompt,sans-serif;margin-top:14px;background:#fff;color:var(--alert);padding:6px 16px;border-radius:12px}
+.call .size small{display:block;font:500 14px "IBM Plex Sans Thai",sans-serif;color:#7a0718}
+.call .nt{font:600 20px/1.3 Prompt,sans-serif;margin-top:14px;max-width:100%;overflow-wrap:anywhere}
+.call .meta{font-size:13px;opacity:.9;margin-top:10px}
+.call .ack{margin-top:22px;min-height:60px;width:100%;max-width:240px;border-radius:16px;border:0;background:#fff;color:#7a0718;font:700 22px Prompt,sans-serif;box-shadow:0 4px 0 rgba(0,0,0,.25)}
+.call .tag{position:absolute;top:22px;left:0;right:0;font:600 13px Prompt,sans-serif;letter-spacing:.06em;opacity:.9}
+@media (prefers-reduced-motion:reduce){
+ .call.on,.call.urgent.on{animation:none;box-shadow:inset 0 0 0 10px #fff}
+}
+/* ชุดคำสั่ง */
+.lbl-sub{font:400 12px "IBM Plex Sans Thai",sans-serif;color:var(--mute);margin-left:4px}
+.sets{display:grid;gap:6px}
+.setrow{display:flex;gap:6px}
+.set{flex:1;text-align:left;min-height:52px;padding:8px 12px;border-radius:12px;border:1px solid var(--accent);background:var(--bg)}
+.set:active{background:var(--done)}
+.set b{display:block;font:600 15px Prompt,sans-serif}
+.set span{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.set i{font-style:normal;font-size:12px;padding:1px 8px;border-radius:999px;background:var(--done);color:var(--ink)}
+.delset{width:44px;border-radius:12px;border:1px solid var(--line);background:none;font-size:20px;color:var(--mute)}
+.builder{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
+.builder summary{cursor:pointer;font:600 15px Prompt,sans-serif;min-height:40px;display:flex;align-items:center}
+.steps{margin:8px 0;padding-left:20px;font-size:14px}
+.steps .empty{list-style:none;margin-left:-20px;color:var(--mute)}
+/* รูปขนาดภาพ */
+.art{display:block}
+.opt.sz{display:flex;flex-direction:column;align-items:center;padding:6px 8px;width:84px;font:600 15px Prompt,sans-serif;color:var(--ink);--eye:var(--bg)}
+.opt.sz .art{width:68px;height:38px;margin-bottom:2px;color:var(--primary)}
+.opt.sz[aria-pressed=true]{color:#fff;--eye:var(--primary)}
+.opt.sz[aria-pressed=true] .art{color:#fff}
+@media (prefers-color-scheme:dark){.opt.sz .art{color:var(--accent2)}}
+.call .size{display:flex;flex-direction:column;align-items:center;--eye:#fff}
+.call .size .art{width:170px;height:96px;color:var(--alert);margin-bottom:6px}
+.call .cues{display:flex;gap:8px;justify-content:center;width:100%}
+.call .cues .size{flex:1 1 0;max-width:180px;padding:6px 8px;font-size:24px}
+.call .cues .size .art{width:100%;height:auto;max-width:150px}
+.call .move .art{color:#1a1200}
+.call .move{background:var(--accent2);color:#1a1200}
+.call .move small{color:#5a4200}
+.call.on .mv{animation:nudge 1s ease-in-out infinite}
+@keyframes nudge{50%{transform:translate(var(--dx,0),var(--dy,0))}}
+@media (prefers-reduced-motion:reduce){.call.on .mv{animation:none}}
+.strip .art{width:40px;height:22px;flex:none;color:var(--accent-ink);--eye:var(--done)}
+.foot{padding:0 max(4vw,16px) 30px;max-width:1280px;margin:0 auto;color:var(--mute);font-size:14px}
+.foot ul{margin:6px 0 0;padding-left:20px}
+:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+</style>
+</head>
+<body>
+<header class="top">
+ <h1>เดโม: เรียกตากล้อง</h1>
+ <p>ลองกดเลือกกล้อง ขนาดภาพ แล้วกด "เรียก" ทางซ้าย จะเห็นมือถือของกล้องนั้นกระพริบ ให้กด "รับทราบ" บนมือถือ แล้วดูสถานะที่ฝั่งคนสั่ง หน้านี้จำลองในเครื่อง ใส่หน่วงเวลา 1.5–3.5 วิ ให้ใกล้กับความช้าจริงของระบบ</p>
+</header>
+
+<main class="stage">
+ <section class="panel" aria-labelledby="ph">
+  <h2 id="ph">คนสั่ง</h2>
+  <div class="lbl">ชุดคำสั่งสำเร็จรูป <span class="lbl-sub">กดทีเดียว ส่งคนละคำสั่งให้หลายกล้อง</span></div>
+  <div class="sets" id="sets"></div>
+  <div class="lbl">หรือสั่งเอง · เรียกกล้อง</div>
+  <div class="row" id="cams"></div>
+  <div class="lbl">ขนาดภาพ</div>
+  <div class="row" id="sizes"></div>
+  <div class="lbl">การเคลื่อนกล้อง</div>
+  <div class="row" id="moves"></div>
+  <div class="lbl"><label for="note">โน้ต (ไม่ใส่ก็ได้)</label></div>
+  <input id="note" class="note" maxlength="60" placeholder="เช่น เน้นวาทยกร" autocomplete="off">
+  <div class="row" id="presets" style="margin-top:8px"></div>
+  <div class="send">
+   <button class="go" id="go">เรียก</button>
+   <button class="go urgent" id="urgent" title="กระพริบเร็วกว่า">ด่วน</button>
+  </div>
+  <details class="builder" id="builder">
+   <summary>สร้างชุดคำสั่งเอง</summary>
+   <p class="hint" style="margin-top:6px">เลือกกล้อง ขนาดภาพ การเคลื่อนกล้องด้านบน แล้วกด "เพิ่มลงชุด" ทีละกล้อง เช่น กล้อง 3 + Pan ซ้าย → เพิ่ม, กล้อง 4 + Pan ขวา → เพิ่ม แล้วตั้งชื่อ กดบันทึก</p>
+   <ol class="steps" id="steps"></ol>
+   <div class="row"><button class="opt" id="addstep">+ เพิ่มลงชุด</button><button class="opt" id="clearsteps">ล้าง</button></div>
+   <input id="setname" class="note" maxlength="40" placeholder="ชื่อชุด เช่น กล้อง 3–4 แพนแยก" autocomplete="off" style="margin-top:8px">
+   <button class="opt" id="saveset" style="margin-top:8px;width:100%">บันทึกชุด</button>
+  </details>
+  <ul class="log" id="log" aria-live="polite"></ul>
+  <p class="hint">ของจริงคนสั่งใช้มือถือหรือคอมก็ได้ คำสั่งทุกครั้งบันทึกลง Sheet พร้อมเวลา</p>
+ </section>
+ <section class="phones" id="phones" aria-label="มือถือของตากล้อง"></section>
+</main>
+
+<div class="foot">
+ <b>ของจริงจะต่างจากเดโมตรงนี้</b>
+ <ul>
+  <li>คำสั่งไปถึงในราว 3 วินาที (ขึ้นกับเน็ตในงาน) ไม่ได้ทันทีเหมือนวิทยุ</li>
+  <li>จอมือถือต้องเปิดค้างและเปิดแอปไว้ ถ้ามือถือล็อกจอหรืออยู่ในกระเป๋าจะไม่เห็น</li>
+  <li>Android สั่นได้ iPhone ใน LINE สั่นไม่ได้ ใช้จอกระพริบอย่างเดียว</li>
+  <li>กระพริบไม่เกิน 3 ครั้งต่อวินาที ปลอดภัยต่อคนที่แพ้แสงกระพริบ และถ้าเครื่องตั้ง "ลดการเคลื่อนไหว" ไว้ จะเป็นกรอบขาวนิ่งแทน</li>
+ </ul>
+</div>
+
+<script>
+(() => {
+const CAMS = [
+ { id: 1, op: 'ตากล้อง A', shot: 'กำลังถือ: หลังห้อง (ตั้งขา)' },
+ { id: 2, op: 'ตากล้อง B', shot: 'กำลังถือ: ข้างเวทีซ้าย' },
+ { id: 3, op: 'ตากล้อง C', shot: 'กำลังถือ: เดินเก็บผู้ชม' },
+ { id: 4, op: 'ตากล้อง D', shot: 'กำลังถือ: ข้างเวทีขวา' },
+];
+/* ชุดคำสั่งสำเร็จรูป: แต่ละขั้น = กล้อง + ขนาดภาพ + การเคลื่อนกล้อง + โน้ต
+   ของจริงจะเก็บไว้ใน event JSON ทีมแก้บน GitHub ได้ */
+const BUILTIN_SETS = [
+ { name: 'กล้อง 3–4 แพนซ้าย/ขวา', steps: [{ cam: 3, size: '', move: 'PL', note: '' }, { cam: 4, size: '', move: 'PR', note: '' }] },
+ { name: 'เปิดวง: กว้าง + มือ', steps: [{ cam: 1, size: 'WS', move: '', note: 'ค้างนิ่งทั้งวง' }, { cam: 2, size: 'CU', move: '', note: 'มือกับระฆัง' }] },
+ { name: 'จบเพลง: ปรบมือ', steps: [{ cam: 1, size: 'WS', move: '', note: 'ค้างจนเสียงปรบมือเงียบ' }, { cam: 3, size: 'MS', move: 'PR', note: 'ผู้ชมปรบมือ' }, { cam: 4, size: 'MS', move: '', note: 'วาทยกรโค้ง' }] },
+ { name: 'ทุกกล้องเตรียมโค้งคำนับ', steps: [1, 2, 3, 4].map(c => ({ cam: c, size: c === 1 ? 'WS' : 'MS', move: '', note: 'เตรียมโค้งคำนับ' })) },
+];
+let mySets = []; try { mySets = JSON.parse(localStorage.getItem('demo-camera-sets') || '[]'); } catch (e) { mySets = []; }
+let draft = [];
+const SIZES = [['WS','ภาพกว้าง'],['MS','ภาพกลาง'],['CU','ภาพใกล้'],['ECU','ใกล้มาก'],['DET','รายละเอียด'],['LOW','มุมต่ำ']];
+const PRESETS = ['เน้นวาทยกร','เก็บหน้าผู้ชม','เตรียมโค้งคำนับ','มือกับระฆัง','วงเด็ก','กลับมาที่เวที'];
+const SHOTS = [['ป้ายงานและทางเข้า',1],['ระฆังเรียงบนโต๊ะ',1],['เปิดการแสดง ไฟเวทีขึ้น',0],['แถวผู้เล่น มุมข้างเวที',0],['ระฆังตอนเขย่า (สโลว์)',0],['หน้าผู้เล่นตอนยิ้ม',0],['วาทยกร เห็นมือและหน้า',0]];
+/* รูปขนาดภาพ (16:9) วาดด้วย currentColor ใช้ได้ทั้งบนพื้นขาวและพื้นแดง */
+function person(cx, hy, r, sw, bottom) {
+  const top = hy + r * 1.25;
+  return `<circle cx="${cx}" cy="${hy}" r="${r}"/><path d="M${cx - sw} ${bottom} L${cx - sw} ${top + sw * .55} Q${cx - sw} ${top} ${cx - sw * .45} ${top} L${cx + sw * .45} ${top} Q${cx + sw} ${top} ${cx + sw} ${top + sw * .55} L${cx + sw} ${bottom} Z"/>`;
+}
+function art(k) {
+  let g = '';
+  if (k === 'WS') {
+    g = '<rect x="0" y="74" width="160" height="16" opacity=".25"/>'
+      + [40, 80, 120].map(x => `<circle cx="${x}" cy="44" r="5"/><rect x="${x - 6}" y="51" width="12" height="16" rx="4"/><rect x="${x - 5}" y="65" width="4" height="11" rx="2"/><rect x="${x + 1}" y="65" width="4" height="11" rx="2"/>`).join('');
+  } else if (k === 'MS') g = person(80, 30, 13, 30, 92);
+  else if (k === 'CU') g = person(80, 40, 23, 50, 95);
+  else if (k === 'ECU') {
+    g = '<circle cx="80" cy="54" r="56"/>'
+      + '<ellipse cx="60" cy="46" rx="9" ry="5" fill="var(--eye,#fff)"/><ellipse cx="100" cy="46" rx="9" ry="5" fill="var(--eye,#fff)"/>'
+      + '<path d="M66 72 Q80 80 94 72" stroke="var(--eye,#fff)" stroke-width="4" fill="none" stroke-linecap="round"/>';
+  } else if (k === 'DET') {
+    g = '<path d="M58 72 C58 42 66 22 80 20 C94 22 102 42 102 72 Z"/><rect x="74" y="8" width="12" height="14" rx="3"/>'
+      + '<ellipse cx="80" cy="73" rx="26" ry="5"/><circle cx="80" cy="82" r="5"/>'
+      + '<path d="M110 40 l14 -6 M112 52 h16 M110 64 l14 6" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".6"/>';
+  } else if (k === 'LOW') {
+    g = '<path d="M38 92 L64 38 Q66 34 72 34 L88 34 Q94 34 96 38 L122 92 Z"/><circle cx="80" cy="22" r="10"/>'
+      + '<path d="M16 86 L40 70" stroke="currentColor" stroke-width="3" stroke-dasharray="4 4" opacity=".6"/>'
+      + '<rect x="6" y="80" width="16" height="10" rx="2" opacity=".8"/>';
+  } else {
+    g = '<path d="M80 22 v28 M80 62 v6" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>';
+  }
+  // ตาราง 9 ช่อง (กฎสามส่วน): วาดใต้รูปด้วยสีเส้น และวาดทับรูปด้วยสีพื้น ให้เห็นเส้นทั้งบนพื้นและบนตัวคน
+  const grid = 'M53.3 0 V90 M106.7 0 V90 M0 30 H160 M0 60 H160';
+  return `<svg class="art" viewBox="0 0 160 90" aria-hidden="true">
+   <path d="${grid}" stroke="currentColor" stroke-width="1.5" opacity=".35" fill="none"/>
+   <g fill="currentColor">${g}</g>
+   <path d="${grid}" stroke="var(--eye,#fff)" stroke-width="1.5" stroke-dasharray="4 3" opacity=".7" fill="none"/>
+   <rect x="1.5" y="1.5" width="157" height="87" rx="6" fill="none" stroke="currentColor" stroke-width="3" opacity=".45"/></svg>`;
+}
+/* การเคลื่อนกล้อง: [รหัส, ชื่อ, มุมหมุนลูกศร, dx, dy] */
+const MOVES = [['PL', 'Pan ซ้าย', 180, -8, 0], ['PR', 'Pan ขวา', 0, 8, 0], ['TU', 'Tilt ขึ้น', -90, 0, -6], ['TD', 'Tilt ลง', 90, 0, 6]];
+function moveArt(k) {
+  const m = MOVES.find(x => x[0] === k);
+  const body = m
+    ? `<g transform="rotate(${m[2]} 80 45)"><path d="M38 45 H104" stroke="currentColor" stroke-width="12" stroke-linecap="round"/><path d="M96 23 L124 45 L96 67 Z" fill="currentColor" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/></g>`
+    : '<rect x="62" y="27" width="36" height="36" rx="6" fill="none" stroke="currentColor" stroke-width="8"/><path d="M50 78 h60" stroke="currentColor" stroke-width="6" stroke-linecap="round" opacity=".6"/>';
+  return `<svg class="art mv" viewBox="0 0 160 90" aria-hidden="true"${m ? ` style="--dx:${m[3]}px;--dy:${m[4]}px"` : ''}><rect x="1.5" y="1.5" width="157" height="87" rx="6" fill="none" stroke="currentColor" stroke-width="3" opacity=".45"/>${body}</svg>`;
+}
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clock = d => d.toLocaleTimeString('en-GB', { hour12: false });
+let pickCams = new Set([2]), pickSize = 'MS', pickMove = '', seq = 0;
+const calls = []; // {id, cams, size, note, urgent, at, acks:{camId: time}, delivered:{camId: time}}
+
+/* director controls */
+function renderControls() {
+  $('#cams').innerHTML = CAMS.map(c => `<button class="opt cam" data-cam="${c.id}" aria-pressed="${pickCams.has(c.id)}">กล้อง ${c.id}<small>${esc(c.op)}</small></button>`).join('')
+    + `<button class="opt cam" data-cam="all" aria-pressed="${pickCams.size === CAMS.length}">ทุกกล้อง</button>`;
+  $('#sizes').innerHTML = SIZES.map(([k, t]) => `<button class="opt sz" data-size="${k}" aria-pressed="${pickSize === k}">${art(k)}${k}<small>${t}</small></button>`).join('')
+    + `<button class="opt sz" data-size="" aria-pressed="${!pickSize}">${art('')}ไม่ระบุ<small>เรียกเฉยๆ</small></button>`;
+  $('#moves').innerHTML = MOVES.map(([k, t]) => `<button class="opt sz" data-move="${k}" aria-pressed="${pickMove === k}">${moveArt(k)}${t.split(' ')[0]}<small>${t.split(' ')[1]}</small></button>`).join('')
+    + `<button class="opt sz" data-move="" aria-pressed="${!pickMove}">${moveArt('')}นิ่ง<small>ไม่ขยับ</small></button>`;
+  $('#presets').innerHTML = PRESETS.map(p => `<button class="preset" data-preset="${esc(p)}">${esc(p)}</button>`).join('');
+  $('#go').disabled = $('#urgent').disabled = !pickCams.size;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.cam) {
+    if (b.dataset.cam === 'all') pickCams = pickCams.size === CAMS.length ? new Set() : new Set(CAMS.map(c => c.id));
+    else { const id = +b.dataset.cam; pickCams.has(id) ? pickCams.delete(id) : pickCams.add(id); }
+    renderControls();
+  } else if ('size' in b.dataset) { pickSize = b.dataset.size; renderControls(); }
+  else if ('move' in b.dataset) { pickMove = b.dataset.move; renderControls(); }
+  else if (b.dataset.preset) { $('#note').value = b.dataset.preset; }
+  else if (b.id === 'go' || b.id === 'urgent') send(b.id === 'urgent');
+  else if (b.dataset.set) runSet(b.dataset.set);
+  else if (b.dataset.delset) { mySets.splice(+b.dataset.delset, 1); saveSets(); renderSets(); }
+  else if (b.id === 'addstep') {
+    if (!pickCams.size) return;
+    [...pickCams].sort().forEach(cam => { draft = draft.filter(d => d.cam !== cam); draft.push({ cam, size: pickSize, move: pickMove, note: $('#note').value.trim() }); });
+    draft.sort((a, c) => a.cam - c.cam); renderDraft();
+  }
+  else if (b.id === 'clearsteps') { draft = []; renderDraft(); }
+  else if (b.id === 'saveset') {
+    if (!draft.length) return;
+    mySets.push({ name: $('#setname').value.trim() || draft.map(stepText).join(' / '), steps: draft, mine: true });
+    saveSets(); draft = []; $('#setname').value = ''; renderDraft(); renderSets();
+  }
+  else if (b.dataset.ack) ack(+b.dataset.ack);
+});
+
+/* phones */
+function renderPhones() {
+  $('#phones').innerHTML = CAMS.map(c => `<div>
+   <div class="phone" id="ph${c.id}"><div class="cap"></div>
+    <div class="app">
+     <div class="cv"><b>Shot List · Handbell Concert</b><span>${esc(c.op)} · กล้อง ${c.id}</span></div>
+     <div class="strip" id="st${c.id}"></div>
+     ${SHOTS.map(([t, d]) => `<div class="sh${d ? ' dn' : ''}"><span class="tk"></span><p>${esc(t)}<br><small>${d ? 'ถ่ายแล้ว' : 'ยังไม่ได้ถ่าย'}</small></p></div>`).join('')}
+    </div>
+    <div class="call" id="call${c.id}" role="alertdialog" aria-live="assertive"></div>
+   </div>
+   <div class="who">กล้อง ${c.id}<small>${esc(c.shot)}</small></div></div>`).join('');
+}
+
+function send(urgent) {
+  dispatch({ cams: [...pickCams].sort(), size: pickSize, move: pickMove, note: $('#note').value.trim(), urgent });
+}
+const allSets = () => BUILTIN_SETS.concat(mySets);
+function runSet(i) {
+  const set = allSets()[+i]; if (!set) return;
+  // ทุกขั้นส่งพร้อมกัน แต่ละกล้องได้คำสั่งของตัวเอง
+  set.steps.forEach(st => dispatch({ cams: [st.cam], size: st.size, move: st.move, note: st.note, urgent: false, set: set.name }));
+}
+function dispatch(o) {
+  const call = Object.assign({ id: ++seq, at: new Date(), acks: {}, delivered: {} }, o);
+  calls.unshift(call); renderLog();
+  // จำลองว่าแต่ละเครื่องดึงคำสั่งในรอบถัดไป (ของจริงถามเซิร์ฟเวอร์ทุก ~3 วิ)
+  call.cams.forEach(id => setTimeout(() => deliver(call, id), 1500 + Math.random() * 2000));
+}
+function deliver(call, camId) {
+  call.delivered[camId] = new Date(); renderLog();
+  const size = SIZES.find(s => s[0] === call.size), mv = MOVES.find(m => m[0] === call.move);
+  const el = $('#call' + camId);
+  el.className = 'call on' + (call.urgent ? ' urgent' : '');
+  el.dataset.call = call.id;
+  el.innerHTML = `<div class="tag">${call.urgent ? 'เรียกด่วน' : 'มีคำสั่ง'}</div>
+   <div class="cam">กล้อง ${camId}</div>
+   ${size || mv ? `<div class="cues">${size ? `<div class="size">${art(size[0])}${size[0]}<small>${size[1]}</small></div>` : ''}${mv ? `<div class="size move">${moveArt(mv[0])}${mv[1].split(' ')[0]}<small>${mv[1].split(' ')[1]}</small></div>` : ''}</div>` : ''}
+   ${call.note ? `<div class="nt">${esc(call.note)}</div>` : ''}
+   <div class="meta">จากผู้กำกับ · ${clock(call.at)}</div>
+   <button class="ack" data-ack="${camId}">รับทราบ</button>`;
+  if (navigator.vibrate) try { navigator.vibrate(call.urgent ? [300, 120, 300, 120, 300] : [250, 100, 250]); } catch (e) { /* not allowed */ }
+}
+function ack(camId) {
+  const el = $('#call' + camId), call = calls.find(c => c.id === +el.dataset.call);
+  el.className = 'call'; el.innerHTML = '';
+  if (!call) return;
+  // คำตอบกลับไปหาคนสั่งก็ช้าราวรอบเดียวกัน
+  setTimeout(() => { call.acks[camId] = new Date(); renderLog(); }, 800 + Math.random() * 1500);
+  const size = SIZES.find(s => s[0] === call.size);
+  const st = $('#st' + camId);
+  st.className = 'strip on';
+  const mv = MOVES.find(m => m[0] === call.move);
+  st.innerHTML = `${size ? art(size[0]) : ''}${mv ? moveArt(mv[0]) : ''}<i>${size ? size[0] : 'คำสั่ง'}</i><span>${esc([size && size[1], mv && mv[1], call.note].filter(Boolean).join(' · ') || 'ผู้กำกับเรียก')}</span>`;
+}
+
+function renderLog() {
+  $('#log').innerHTML = calls.slice(0, 12).map(c => {
+    const size = SIZES.find(s => s[0] === c.size);
+    return c.cams.map(id => {
+      const a = c.acks[id], d = c.delivered[id];
+      const st = a ? `<span class="st ok">รับทราบ ${((a - c.at) / 1000).toFixed(1)} วิ</span>`
+        : d ? '<span class="st wait">ขึ้นจอแล้ว รอรับทราบ</span>' : '<span class="st">กำลังส่ง…</span>';
+      const mv = MOVES.find(m => m[0] === c.move);
+      return `<li><b>กล้อง ${id}</b><span>${[size && size[0] + ' ' + size[1], mv && mv[1]].filter(Boolean).join(' · ') || 'เรียก'}${c.urgent ? ' · ด่วน' : ''}</span>${st}
+        <span class="sub">${clock(c.at)}${c.set ? ' · ชุด: ' + esc(c.set) : ''}${c.note ? ' · ' + esc(c.note) : ''}</span></li>`;
+    }).join('');
+  }).join('') || '<li><span></span><span class="sub" style="grid-column:1/-1">ยังไม่ได้เรียกใคร</span></li>';
+}
+
+function stepText(st) {
+  const mv = MOVES.find(m => m[0] === st.move);
+  return `${st.cam} ${[st.size, mv && ({ PL: '←', PR: '→', TU: '↑', TD: '↓' })[mv[0]]].filter(Boolean).join(' ') || 'เรียก'}`;
+}
+function saveSets() { try { localStorage.setItem('demo-camera-sets', JSON.stringify(mySets)); } catch (e) { /* ignore */ } }
+function renderSets() {
+  $('#sets').innerHTML = allSets().map((set, i) => `<div class="setrow"><button class="set" data-set="${i}"><b>${esc(set.name)}</b><span>${set.steps.map(st => `<i>กล้อง ${esc(stepText(st))}</i>`).join('')}</span></button>${set.mine ? `<button class="delset" data-delset="${i - BUILTIN_SETS.length}" aria-label="ลบชุด ${esc(set.name)}">×</button>` : ''}</div>`).join('');
+}
+function renderDraft() {
+  $('#steps').innerHTML = draft.map(st => `<li>กล้อง ${esc(stepText(st))}${st.note ? ' · ' + esc(st.note) : ''}</li>`).join('') || '<li class="empty">ยังไม่มีขั้นในชุด</li>';
+}
+renderControls(); renderPhones(); renderLog(); renderSets(); renderDraft();
+})();
+</script>
+</body>
+</html>

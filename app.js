@@ -860,7 +860,14 @@ async function onEventClick(t) {
     if (Date.now() - EV.resetAt > 4000) { EV.resetAt = Date.now(); renderEventList(); setTimeout(renderEventList, 4100); return; }
     EV.resetAt = 0; await showOp('reset');
   }
-  else if (a === 'ack') { t.disabled = true; const r = await showOp('ack', { cam: +t.dataset.cam, id: +t.dataset.id }); if (!r.ok) t.disabled = false; }
+  else if (a === 'ack') {
+    // ปิดจอแดงทันที ไม่ต้องรอ Sheet ตอบ (ช้าราว 3 วิ) ถ้าส่งไม่สำเร็จจะขึ้นกลับมาเอง
+    const cam = +t.dataset.cam, c = S.server.calls && S.server.calls[cam];
+    if (c) c.ack = Date.now();
+    renderEventList();
+    const r = await showOp('ack', { cam, id: +t.dataset.id });
+    if (!r.ok && c && r.message !== 'คำสั่งนี้เก่าแล้ว') { c.ack = null; renderEventList(); }
+  }
   else if (a === 'live') openUrl(S.event.live && S.event.live.url);
   else if (a === 'cam') { const c = +t.dataset.cam; EV.cams.has(c) ? EV.cams.delete(c) : EV.cams.add(c); renderEventList(); }
   else if (a === 'camall') { EV.cams = EV.cams.size === camList().length ? new Set() : new Set(camList()); renderEventList(); }

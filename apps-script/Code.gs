@@ -28,6 +28,8 @@ const TABS = {
   marks: ['event', 'markId', 'time', 'num', 'note', 'kind', 'by_userId', 'by_name', 'createdAt', 'updatedAt', 'deleted'],
 };
 const TEXT_COLS = { marks: ['D:E'] }; // เลข/โน้ต เก็บเป็นข้อความ (เลข 012 ไม่หายศูนย์)
+const DATE_COLS = { ticks: ['J:K'], members: ['E:F'], log: ['A:A', 'I:I'], marks: ['C:C', 'I:J'] }; // แสดงวันที่ + เวลา
+const DATE_FMT = 'dd/MM/yyyy HH:mm:ss';
 const MARK_TYPES = { mark: 1, markEdit: 1, markDel: 1 };
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const SHOT_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/;
@@ -71,7 +73,11 @@ function doPost(e) {
 
 /** รันครั้งแรกจาก editor (เลือก setup แล้วกด Run) เพื่อสร้างแท็บและอนุญาตสิทธิ์ */
 function setup() {
-  Object.keys(TABS).forEach(sheet_);
+  Object.keys(TABS).forEach(name => {
+    const sh = sheet_(name);
+    (DATE_COLS[name] || []).forEach(a => sh.getRange(a).setNumberFormat(DATE_FMT));
+    sh.getRange(1, 1, 1, TABS[name].length).setNumberFormat('@');
+  });
   const id = PropertiesService.getScriptProperties().getProperty('LINE_CHANNEL_ID');
   secret_();
   UrlFetchApp.fetch('https://api.line.me/oauth2/v2.1/verify', { method: 'post', payload: { id_token: 'x', client_id: id || '0' }, muteHttpExceptions: true });
@@ -314,6 +320,7 @@ function sheet_(name) {
     sh.getRange(1, 1, 1, TABS[name].length).setValues([TABS[name]]).setFontWeight('bold');
     sh.setFrozenRows(1);
     (TEXT_COLS[name] || []).forEach(a => sh.getRange(a).setNumberFormat('@'));
+    (DATE_COLS[name] || []).forEach(a => sh.getRange(a).setNumberFormat(DATE_FMT));
   }
   return sh;
 }

@@ -298,16 +298,21 @@ function readEvent_(event) {
   const rundown = rows_(sheet_('rundown'), 'rundown').filter(r => r[0] === event && (r[1] || r[2] || r[6]))
     .map(r => ({ seg: String(r[1]), cue: String(r[2]), cam: Number(r[3]) || 0, size: SIZE_SET[String(r[4]).toUpperCase()] ? String(r[4]).toUpperCase() : '',
       move: MOVE_SET[String(r[5]).toUpperCase()] ? String(r[5]).toUpperCase() : '', note: String(r[6]) }));
-  const roles = {};
-  rows_(sheet_('roles'), 'roles').forEach(r => { if (r[0] === event && r[3]) roles[String(r[1])] = String(r[3]); });
-  const sh = rows_(sheet_('show'), 'show').find(r => r[0] === event);
-  const calls = {};
-  rows_(sheet_('calls'), 'calls').forEach(r => {
+  const roles = {}, roleRow = {};
+  rows_(sheet_('roles'), 'roles').forEach((r, i) => { if (r[0] === event) { roleRow[String(r[1])] = i; if (r[3]) roles[String(r[1])] = String(r[3]); } });
+  const showRows = rows_(sheet_('show'), 'show');
+  const showRow = showRows.findIndex(r => r[0] === event);
+  const calls = {}, callRow = {};
+  const callRows = rows_(sheet_('calls'), 'calls');
+  callRows.forEach((r, i) => {
     if (r[0] !== event) return;
+    callRow[String(r[1])] = i;
     calls[String(r[1])] = { cam: Number(r[1]), id: Number(r[2]), size: String(r[3]), move: String(r[4]), note: String(r[5]),
       urgent: r[6] === true || r[6] === 'TRUE', cue: r[7] === '' ? null : Number(r[7]), label: String(r[8]), at: ms_(r[9]), ack: ms_(r[10]), by: String(r[11]) };
   });
-  return { rundown: rundown, roles: roles, cur: sh ? Number(sh[1]) : -1, calls: calls };
+  // ตำแหน่งแถว (เริ่ม 0) และจำนวนแถว ใช้เขียนกลับโดยไม่ต้องอ่านซ้ำ
+  const meta = { roleRow: roleRow, showRow: showRow, showLen: showRows.length, callRow: callRow, callLen: callRows.length };
+  return { rundown: rundown, roles: roles, cur: showRow >= 0 ? Number(showRows[showRow][1]) : -1, calls: calls, _m: meta };
 }
 
 function cueGroups_(rows) {
@@ -320,49 +325,63 @@ function cueGroups_(rows) {
   return out;
 }
 
-/** upsert แถวของงานในแท็บ: key = ค่าคอลัมน์ที่ 2 (userId / cam) หรือแถวเดียวต่องาน */
-function upsert_(name, event, key, row) {
-  const sh = sheet_(name), data = rows_(sh, name);
-  const i = data.findIndex(r => r[0] === event && (key === null || String(r[1]) === String(key)));
-  if (i >= 0) sh.getRange(i + 2, 1, 1, TABS[name].length).setValues([safeRow_(row)]);
-  else sh.getRange(sh.getLastRow() + 1, 1, 1, TABS[name].length).setValues([safeRow_(row)]);
-}
-
+/** คำสั่งของ Event list: อ่าน 4 แท็บครั้งเดียว เขียนเฉพาะแถวที่เปลี่ยน แล้วอัปเดตสถานะในแคช (ไม่อ่าน Sheet ซ้ำ) */
 function showOp_(user, event, body) {
   const now = new Date(), op = String(body.op || '');
-  const ev = readEvent_(event);
+  const ev = readEvent_(event), m = ev._m;
   const dirs = Object.keys(ev.roles).filter(k => ev.roles[k] === 'dir');
   const isDir = ev.roles[user.userId] === 'dir' || dirs.length === 0; // ยังไม่มีผู้กำกับ: ทุกคนตั้งค่าได้
-  const log = (action, detail) => sheet_('log').appendRow(safeRow_([now, 'show-' + now.getTime(), event, '', action, detail, user.userId, user.name, '']));
-  const send = (cam, size, move, note, urgent, cue, label, i) => upsert_('calls', event, cam,
-    [event, cam, now.getTime() * 100 + (i || 0), size, move, note, !!urgent, cue === null ? '' : cue, label, now, '', user.name]);
+  const logRows = [];
+  const log = (action, detail) => logRows.push([now, 'show-' + now.getTime() + '-' + logRows.length, event, '', action, detail, user.userId, user.name, '']);
+  const callsSh = sheet_('calls');
+  const writeCall = c => {
+    const row = [event, c.cam, c.id, c.size, c.move, c.note, !!c.urgent, c.cue === null ? '' : c.cue, c.label, new Date(c.at), c.ack ? new Date(c.ack) : '', c.by];
+    let i = m.callRow[String(c.cam)];
+    if (i === undefined) { i = m.callLen++; m.callRow[String(c.cam)] = i; }
+    callsSh.getRange(i + 2, 1, 1, TABS.calls.length).setValues([safeRow_(row)]);
+  };
+  const send = (cam, size, move, note, urgent, cue, label, i) => {
+    const c = { cam: cam, id: now.getTime() * 100 + (i || 0), size: size, move: move, note: note, urgent: !!urgent, cue: cue, label: label, at: now.getTime(), ack: null, by: user.name };
+    ev.calls[String(cam)] = c; writeCall(c);
+  };
+  const setCur = cur => {
+    ev.cur = cur;
+    const row = safeRow_([event, cur, now, user.name]), sh = sheet_('show');
+    if (m.showRow < 0) { m.showRow = m.showLen++; }
+    sh.getRange(m.showRow + 2, 1, 1, TABS.show.length).setValues([row]);
+  };
   const needDir = () => { if (!isDir) throw new Error('เฉพาะผู้กำกับ'); };
   try {
     if (op === 'role') {
       const target = String(body.userId || ''), role = String(body.role || '');
       if (!ROLE_RE.test(role)) return { ok: false, error: 'bad_request', message: 'หน้าที่ไม่ถูกต้อง' };
       if (target !== user.userId) needDir();
-      const m = rows_(sheet_('members'), 'members').find(r => r[0] === event && r[1] === target);
-      if (!m) return { ok: false, error: 'bad_request', message: 'ไม่พบคนนี้ในงาน' };
-      upsert_('roles', event, target, [event, target, m[2], role, now, user.name]);
-      log('ตั้งหน้าที่', m[2] + ' → ' + (role || '-'));
+      const mem = rows_(sheet_('members'), 'members').find(r => r[0] === event && r[1] === target);
+      if (!mem) return { ok: false, error: 'bad_request', message: 'ไม่พบคนนี้ในงาน' };
+      const rsh = sheet_('roles'), row = safeRow_([event, target, mem[2], role, now, user.name]);
+      const i = m.roleRow[target];
+      if (i !== undefined) rsh.getRange(i + 2, 1, 1, TABS.roles.length).setValues([row]);
+      else rsh.appendRow(row);
+      if (role) ev.roles[target] = role; else delete ev.roles[target];
+      log('ตั้งหน้าที่', mem[2] + ' → ' + (role || '-'));
     } else if (op === 'go') {
       needDir();
       const gs = cueGroups_(ev.rundown);
       if (ev.cur >= gs.length - 1) return { ok: false, error: 'bad_request', message: 'จบคิวแล้ว' };
       const cur = ev.cur + 1, g = gs[cur], label = g.seg + ' · ' + g.cue;
       g.rows.forEach((r, i) => send(r.cam, r.size, r.move, r.note, false, cur, label, i));
-      upsert_('show', event, null, [event, cur, now, user.name]);
+      setCur(cur);
       log('คิว ' + (cur + 1), label + ' → กล้อง ' + g.rows.map(r => r.cam).join(', '));
     } else if (op === 'back') {
       needDir();
-      upsert_('show', event, null, [event, Math.max(-1, ev.cur - 1), now, user.name]);
-      log('ย้อนคิว', String(Math.max(0, ev.cur)));
+      setCur(Math.max(-1, ev.cur - 1));
+      log('ย้อนคิว', String(ev.cur + 1));
     } else if (op === 'reset') {
       needDir();
-      upsert_('show', event, null, [event, -1, now, user.name]);
-      const csh = sheet_('calls'), data = rows_(csh, 'calls');
-      for (let i = data.length - 1; i >= 0; i--) if (data[i][0] === event) csh.deleteRow(i + 2);
+      setCur(-1);
+      const idx = Object.keys(m.callRow).map(k => m.callRow[k]).sort((a, b) => b - a);
+      idx.forEach(i => callsSh.deleteRow(i + 2));
+      ev.calls = {};
       log('เริ่มคิวใหม่', '');
     } else if (op === 'call') {
       needDir();
@@ -376,9 +395,8 @@ function showOp_(user, event, body) {
       const c = ev.calls[String(body.cam)];
       if (!c || c.id !== Number(body.id)) return { ok: false, error: 'bad_request', message: 'คำสั่งนี้เก่าแล้ว' };
       if (!c.ack) {
-        const csh = sheet_('calls'), data = rows_(csh, 'calls');
-        const i = data.findIndex(r => r[0] === event && String(r[1]) === String(body.cam));
-        if (i >= 0) csh.getRange(i + 2, 11).setValue(now);
+        c.ack = now.getTime();
+        callsSh.getRange(m.callRow[String(body.cam)] + 2, 11).setValue(now);
         log('รับทราบ', 'กล้อง ' + body.cam + ' ' + ((now.getTime() - c.at) / 1000).toFixed(1) + ' วิ');
       }
     } else if (op === 'seed') {
@@ -386,6 +404,7 @@ function showOp_(user, event, body) {
       if (ev.rundown.length) return { ok: false, error: 'bad_request', message: 'มีคิวอยู่แล้ว' };
       const rsh = sheet_('rundown');
       rsh.getRange(rsh.getLastRow() + 1, 1, SAMPLE_RUNDOWN.length, 7).setValues(SAMPLE_RUNDOWN.map(r => [event].concat(r)));
+      ev.rundown = SAMPLE_RUNDOWN.map(r => ({ seg: r[0], cue: r[1], cam: r[2], size: r[3], move: r[4], note: r[5] }));
       log('ใส่คิวตัวอย่าง', SAMPLE_RUNDOWN.length + ' แถว');
     } else {
       return { ok: false, error: 'bad_request', message: 'ไม่รู้จักคำสั่ง' };
@@ -393,8 +412,14 @@ function showOp_(user, event, body) {
   } catch (err) {
     return { ok: false, error: 'forbidden', message: String(err.message || err) };
   }
+  if (logRows.length) { const lsh = sheet_('log'); lsh.getRange(lsh.getLastRow() + 1, 1, logRows.length, TABS.log.length).setValues(logRows.map(safeRow_)); }
   SpreadsheetApp.flush();
-  return { ok: true, state: freshState_(event) };
+  // สถานะใหม่ = สถานะล่าสุดในแคช + ส่วน Event list ที่เพิ่งเปลี่ยน
+  const hit = CacheService.getScriptCache().get('state:' + event);
+  const st = hit ? JSON.parse(hit) : readState_(event);
+  st.rundown = ev.rundown; st.roles = ev.roles; st.cur = ev.cur; st.calls = ev.calls; st.serverTime = now.toISOString();
+  putCache_('state:' + event, st);
+  return { ok: true, state: st };
 }
 
 /* ---------- state ---------- */
@@ -416,7 +441,7 @@ function readState_(event) {
     .filter(r => r[0] === event && r[10] !== true && r[10] !== 'TRUE')
     .map(r => ({ markId: String(r[1]), time: iso_(r[2]), num: String(r[3]), note: String(r[4]), kind: r[5] === 'start' ? 'start' : 'mark', by: { userId: String(r[6]), name: String(r[7]) } }))
     .sort((a, b) => (a.time < b.time ? -1 : 1));
-  const ev = readEvent_(event);
+  const ev = readEvent_(event); // _m (ตำแหน่งแถว) ไม่ส่งออก
   return { ok: true, event: event, ticks: ticks, members: members, marks: marks,
     rundown: ev.rundown, roles: ev.roles, cur: ev.cur, calls: ev.calls, serverTime: new Date().toISOString() };
 }

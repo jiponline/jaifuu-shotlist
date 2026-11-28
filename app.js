@@ -72,7 +72,7 @@ const S = {
   filters: { mine: false, must: false, todo: false },
   lastSync: 0, net: 'unknown', authFail: false, joined: false,
   syncing: false, flushing: false, demoOffline: false,
-  lastShotsHtml: '',
+  lastShotsHtml: '', lastPoll: 0, mode: '', evCallShown: 0,
 };
 const saveQueue = () => jset(K.queue, S.queue);
 
@@ -143,11 +143,19 @@ const realApi = {
 /* โหมดทดลอง: จำลองเซิร์ฟเวอร์ใน localStorage ด้วยกติกาเดียวกับ Apps Script */
 const DEMO_USER = { userId: 'Udemo-me', name: 'ฉัน (โหมดทดลอง)', picture: '' };
 const DEMO_MATES = [{ userId: 'Udemo-a', name: 'ตากล้อง A', picture: '' }, { userId: 'Udemo-b', name: 'ตากล้อง B', picture: '' }];
+const DEMO_RUNDOWN = [
+  ['เปิดงาน', 'ไฟดับ รอเปิด', 1, 'WS', '', 'ค้างนิ่ง รอไฟขึ้น'], ['เปิดงาน', 'ไฟดับ รอเปิด', 5, 'MS', '', 'ยืนรอซ้ายเวที จับพิธีกร'],
+  ['เปิดงาน', 'พิธีกรขึ้นเวที', 5, 'MS', 'PL', 'ตามพิธีกรขึ้นทางซ้าย'], ['เปิดงาน', 'พิธีกรขึ้นเวที', 2, 'WS', '', 'เห็นเวทีทั้งหมด'],
+  ['เพลง 1', 'อินโทร', 3, 'CU', '', 'มือกับระฆัง'], ['เพลง 1', 'อินโทร', 1, 'WS', '', ''],
+  ['เพลง 1', 'ท่อนกลาง', 2, 'WS', 'ZO', 'ซูมออก เห็นทั้งวง'], ['เพลง 1', 'ท่อนกลาง', 4, 'MS', '', 'วาทยกร'],
+  ['เพลง 1', 'จบเพลง', 1, 'WS', '', 'ค้างจนเสียงปรบมือเงียบ'], ['เพลง 1', 'จบเพลง', 5, 'MS', '', 'เตรียมจับพิธีกร ขึ้นทางซ้าย'],
+];
 const demoApi = {
   load(slug) { return Object.assign({ ticks: {}, members: DEMO_MATES.slice(), seen: [], marks: [] }, jget(K.demo(slug), {})); },
   out(slug, db) {
     const marks = db.marks.filter(m => !m.deleted).sort((a, b) => (a.time < b.time ? -1 : 1));
-    return { ok: true, event: slug, ticks: db.ticks, members: db.members, marks, serverTime: new Date().toISOString() };
+    return { ok: true, event: slug, ticks: db.ticks, members: db.members, marks, rundown: db.rundown || [], roles: db.roles || {},
+      cur: typeof db.cur === 'number' ? db.cur : -1, calls: db.calls || {}, serverTime: new Date().toISOString() };
   },
   async state(slug) {
     await sleep(120); if (S.demoOffline) throw new Error('offline');
@@ -159,6 +167,26 @@ const demoApi = {
     if (body.action === 'join') {
       const db = this.load(body.event);
       if (!db.members.some(m => m.userId === user.userId)) db.members.unshift(user);
+      jset(K.demo(body.event), db);
+      return { ok: true, state: this.out(body.event, db) };
+    }
+    if (body.action === 'show') {
+      const db = this.load(body.event); db.rundown = db.rundown || []; db.roles = db.roles || {}; db.calls = db.calls || {};
+      if (typeof db.cur !== 'number') db.cur = -1;
+      const dirs = Object.keys(db.roles).filter(k => db.roles[k] === 'dir');
+      const isDir = db.roles[user.userId] === 'dir' || !dirs.length, t = Date.now();
+      const send = (cam, size, move, note, urgent, cue, label, i) => { db.calls[cam] = { cam, id: t * 100 + (i || 0), size, move, note, urgent: !!urgent, cue, label, at: t, ack: null, by: user.name }; };
+      const op = body.op;
+      if (op !== 'role' && op !== 'ack' && !isDir) return { ok: false, error: 'forbidden', message: 'เฉพาะผู้กำกับ' };
+      if (op === 'role') db.roles[body.userId] = body.role;
+      else if (op === 'go') {
+        const gs = JF.groups(db.rundown); if (db.cur >= gs.length - 1) return { ok: false, message: 'จบคิวแล้ว' };
+        db.cur++; const g = gs[db.cur]; g.rows.forEach((r, i) => send(r.cam, r.size, r.move, r.note, false, db.cur, g.seg + ' · ' + g.cue, i));
+      } else if (op === 'back') db.cur = Math.max(-1, db.cur - 1);
+      else if (op === 'reset') { db.cur = -1; db.calls = {}; }
+      else if (op === 'call') (body.cams || []).forEach((c, i) => send(c, body.size || '', body.move || '', body.note || '', body.urgent, null, '', i));
+      else if (op === 'ack') { const c = db.calls[body.cam]; if (!c || c.id !== body.id) return { ok: false, message: 'คำสั่งนี้เก่าแล้ว' }; c.ack = c.ack || t; }
+      else if (op === 'seed') db.rundown = DEMO_RUNDOWN.map(r => ({ seg: r[0], cue: r[1], cam: r[2], size: r[3], move: r[4], note: r[5] }));
       jset(K.demo(body.event), db);
       return { ok: true, state: this.out(body.event, db) };
     }
@@ -250,7 +278,8 @@ function scheduleFlush() { clearTimeout(flushTimer); flushTimer = setTimeout(flu
 
 function applyServer(st) {
   if (!st || st.event !== S.slug) return;
-  S.server = { ticks: st.ticks || {}, members: st.members || [], marks: st.marks || [] };
+  S.server = { ticks: st.ticks || {}, members: st.members || [], marks: st.marks || [],
+    rundown: st.rundown || [], roles: st.roles || {}, cur: typeof st.cur === 'number' ? st.cur : -1, calls: st.calls || {} };
   jset(K.state(S.slug), S.server);
 }
 
@@ -292,6 +321,7 @@ async function flush() {
 
 async function sync() {
   if (S.syncing || !S.slug) return;
+  S.lastPoll = Date.now();
   S.syncing = true; update();
   try {
     if (!S.joined && !S.authFail) await join();
@@ -422,6 +452,10 @@ function renderEventShell() {
     <div class="meter" aria-hidden="true"><i id="meter"></i></div>
     <span class="pct" id="pct"></span>
     <button class="share" data-act="share">ส่งสรุปเข้ากลุ่ม</button>
+    <div class="modes" role="tablist" aria-label="โหมด">
+     <button class="mode" role="tab" data-mode="shots">Shot List</button>
+     <button class="mode" role="tab" data-mode="event">Event list</button>
+    </div>
     <div class="chips" role="group" aria-label="ตัวกรอง">
      <button class="chip" data-f="all">ทั้งหมด</button>
      <button class="chip" data-f="mine">ช็อตของฉัน</button>
@@ -431,6 +465,8 @@ function renderEventShell() {
     <div class="status" id="status" aria-live="polite"></div>
    </div></div>
    <main class="band"><div class="wrap">
+    <div id="eventview" class="ev"></div>
+    <div id="shotsview">
     ${(ev.notes && ev.notes.length) || (ev.spec && ev.spec.length) ? `<details class="rulesbox" id="rules" ${rulesOpen ? 'open' : ''}><summary><h2>${esc(ev.notesTitle || 'กฎการถ่าย')}</h2></summary>
      ${ev.notesIntro ? `<p class="lead">${esc(ev.notesIntro)}</p>` : ''}
      <div class="rules">${(ev.notes || []).map(r => Array.isArray(r) ? `<div class="rule"><b>${esc(r[0])}</b><span>${esc(r[1] || '')}</span></div>` : `<div class="rule"><span>${esc(r)}</span></div>`).join('')}</div>
@@ -448,7 +484,9 @@ function renderEventShell() {
      <span>ช็อตที่ติ๊กซิงก์กับ Google Sheet ของทีม ประวัติทุกการเปลี่ยนแปลงอยู่ในแท็บ log</span>
      <span><button class="btn" data-act="sync">ซิงก์ตอนนี้</button>${!DEMO && !liff.isInClient() ? ' <button class="btn" data-act="logout">ออกจากระบบ</button>' : ''}</span>
     </section>
+    </div>
    </div></main>
+   <div id="evcall" class="evcall" hidden role="alertdialog" aria-live="assertive"></div>
    <button class="fab" data-act="mark" aria-label="จดเวลาตอนนี้"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>จดเวลา</button>`);
 }
 
@@ -586,6 +624,7 @@ function update() {
   const any = S.filters.mine || S.filters.must || S.filters.todo;
   document.querySelectorAll('[data-f]').forEach(c => c.setAttribute('aria-pressed', String(c.dataset.f === 'all' ? !any : !!S.filters[c.dataset.f])));
   updateStatus();
+  renderEventList();
 }
 
 function updateStatus() {
@@ -676,6 +715,165 @@ async function share() {
   else window.open(url, '_blank', 'noopener');
 }
 
+/* ---------- Event list: หน้าผู้กำกับ หน้ากล้องไลฟ์ จัดหน้าที่ (ผ่าน Google Sheet ช้าราว 3 วิ) ---------- */
+const JFX = window.JF; // รูปขนาดภาพ ลูกศร และการจัดกลุ่มคิว (cues.js)
+const myRole = () => ((S.server.roles || {})[S.user && S.user.userId]) || '';
+const myCam = () => { const r = myRole(); return r.startsWith('cam') ? +r.slice(3) : 0; };
+const hasDirector = () => Object.values(S.server.roles || {}).includes('dir');
+const isDirector = () => myRole() === 'dir' || !hasDirector();
+const pollMs = () => { const r = myRole(); return r === 'dir' || r.startsWith('cam') ? 3000 : POLL_MS; };
+const EV = { cams: new Set(), size: '', move: '', note: '', resetAt: 0 };
+const PRESETS_EV = ['เน้นวาทยกร', 'มือกับระฆัง', 'หน้าผู้ชม', 'วงเด็ก', 'เตรียมโค้งคำนับ', 'กลับมาที่เวที', 'ค้างนิ่ง'];
+function currentMode() {
+  if (S.mode) return S.mode;
+  const saved = jget('jfsl:mode:' + S.slug, '');
+  if (saved) return saved;
+  const r = myRole();
+  return r === 'dir' || r.startsWith('cam') ? 'event' : 'shots';
+}
+function camList() {
+  const set = new Set((S.server.rundown || []).map(r => +r.cam).filter(Boolean));
+  Object.values(S.server.roles || {}).forEach(r => { if (r.startsWith('cam')) set.add(+r.slice(3)); });
+  if (!set.size) [1, 2, 3, 4, 5].forEach(c => set.add(c));
+  return [...set].sort((a, b) => a - b);
+}
+function openUrl(url) {
+  if (!/^https?:\/\//.test(url || '')) return;
+  if (!DEMO && liff.isInClient()) liff.openWindow({ url, external: true });
+  else window.open(url, '_blank', 'noopener');
+}
+async function showOp(op, data) {
+  const auth = authPayload(); if (!auth) { onAuthFail(); return { ok: false }; }
+  try {
+    const r = await api.post(Object.assign({ action: 'show', event: S.slug, op }, data || {}, auth));
+    saveSession(r.session);
+    if (r.ok) { applyServer(r.state); S.lastSync = Date.now(); S.net = 'ok'; update(); }
+    else if (r.error === 'auth') onAuthFail();
+    else toast(r.message || 'ทำไม่สำเร็จ');
+    return r;
+  } catch (e) { toast('ส่งไม่ได้ เช็กอินเทอร์เน็ต'); return { ok: false }; }
+}
+const setHtml = (el, html) => { if (el && el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; } };
+const cmdLine = c => `${esc(JFX.shortText(c))}${c.note ? ' · ' + esc(c.note) : ''}`;
+
+function renderEventList() {
+  const box = $('#eventview'); if (!box || !S.user) return;
+  const mode = currentMode();
+  document.body.classList.toggle('mode-event', mode === 'event');
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mode === mode)));
+  renderCamCall();
+  if (!box.firstChild) box.innerHTML = '<div id="ev-role"></div><div id="ev-body"></div><div id="ev-call"></div><div id="ev-roles"></div>';
+  const role = myRole(), cam = myCam(), sh = Object.assign({ rundown: [], roles: {}, cur: -1, calls: {} }, S.server), gs = JFX.groups(sh.rundown), cur = sh.cur;
+  const live = S.event.live && S.event.live.url;
+
+  // หน้าที่ของฉัน
+  const opts = [['', 'ยังไม่ได้เลือก'], ['insert', 'เก็บภาพ insert'], ...camList().map(c => ['cam' + c, `กล้องไลฟ์ ${c}`])];
+  if (isDirector()) opts.push(['dir', 'ผู้กำกับ']);
+  setHtml($('#ev-role'), `<div class="ev-card ev-me"><label for="ev-myrole">หน้าที่ของฉัน</label>
+    <select id="ev-myrole" data-role-user="${esc(S.user.userId)}">${opts.map(([v, t]) => `<option value="${v}" ${role === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}${role === 'dir' && !opts.some(o => o[0] === 'dir') ? '<option value="dir" selected>ผู้กำกับ</option>' : ''}</select>
+    ${live ? `<button class="btn" data-ev="live">ไฟแทลลี่</button>` : ''}</div>
+    ${live && S.event.live.wifi ? `<p class="ev-hint">ไฟแทลลี่ใช้ได้เมื่อต่อ Wi-Fi "${esc(S.event.live.wifi)}" เท่านั้น</p>` : live ? '<p class="ev-hint">ไฟแทลลี่ใช้ได้เมื่อต่อ Wi-Fi วงเดียวกับ Mac ห้องคอนโทรลเท่านั้น</p>' : ''}`);
+
+  // สถานะคิวของแต่ละกล้องในคิวที่ i
+  const chip = (i, r) => { const c = sh.calls[r.cam]; const st = c && c.cue === i ? (c.ack ? 'ok' : 'wait') : ''; return `<span class="ev-cmd ${st}">กล้อง ${r.cam} ${cmdLine(r)}${st === 'ok' ? ' ✓' : ''}</span>`; };
+  const cueList = (onlyCam) => {
+    let html = '', last = null;
+    gs.forEach((g, i) => {
+      const rows = onlyCam ? g.rows.filter(r => +r.cam === onlyCam) : g.rows;
+      if (!rows.length) return;
+      if (g.seg !== last) { html += `<li class="ev-seg">${esc(g.seg)}</li>`; last = g.seg; }
+      const cls = i < cur ? 'past' : i === cur ? 'cur' : i === cur + 1 ? 'next' : '';
+      const badge = cls === 'cur' ? 'กำลังออก' : cls === 'next' ? 'เตรียม' : '';
+      html += `<li class="ev-cue ${cls}"><div class="h"><b>${esc(g.cue)}</b>${badge ? `<span class="ev-badge">${badge}</span>` : ''}</div><div class="ev-cmds">${rows.map(r => chip(i, r)).join('')}</div></li>`;
+    });
+    return html ? `<ol class="ev-cues">${html}</ol>` : '';
+  };
+  const nowLine = cur >= 0 && gs[cur] ? `<p class="ev-now">คิวตอนนี้: <b>${esc(gs[cur].seg)} · ${esc(gs[cur].cue)}</b>${gs[cur + 1] ? ` · ถัดไป: ${esc(gs[cur + 1].seg)} · ${esc(gs[cur + 1].cue)}` : ''}</p>` : '<p class="ev-now">ยังไม่เริ่มคิว</p>';
+  const empty = `<div class="ev-card"><b>ยังไม่มีคิวของงานนี้</b><p class="ev-hint">พิมพ์คิวในแท็บ <b>rundown</b> ของ Google Sheet (คอลัมน์ event = <code>${esc(S.slug)}</code>, ช่วง, คิว, กล้อง, ขนาด, การเคลื่อน, โน้ต) 1 แถว = 1 กล้อง</p>${isDirector() ? '<button class="btn" data-ev="seed">ใส่คิวตัวอย่าง</button>' : ''}</div>`;
+
+  let body = '';
+  if (role === 'dir' || (!hasDirector() && role === '')) {
+    const nx = gs[cur + 1];
+    body = `<div class="ev-go"><button class="btn ev-back" data-ev="back" aria-label="ย้อนคิว">◀</button>
+      <button class="ev-gobtn" data-ev="go" ${nx ? '' : 'disabled'}>ถัดไป<small>${nx ? esc(nx.seg + ' · ' + nx.cue) : 'จบคิวแล้ว'}</small></button></div>
+      ${gs.length ? cueList(0) : empty}
+      ${gs.length ? `<button class="btn ev-reset" data-ev="reset">${Date.now() - EV.resetAt < 4000 ? 'กดอีกครั้งเพื่อเริ่มใหม่' : 'เริ่มคิวใหม่จากต้น'}</button>` : ''}`;
+  } else if (cam) {
+    const c = sh.calls[cam];
+    const mine = gs.map((g, i) => ({ g, i, r: g.rows.find(r => +r.cam === cam) })).filter(x => x.r);
+    const nx = mine.find(x => x.i > cur);
+    let strips = '';
+    if (c && c.ack) strips += `<div class="ev-strip now"><span class="k">ตอนนี้</span>${c.size ? JFX.art(c.size) : ''}${c.move ? JFX.moveArt(c.move) : ''}<span><b>${esc(JFX.cmdText(c) || 'เรียก')}</b> ${esc(c.note)}${c.label ? `<small>${esc(c.label)}</small>` : ''}</span></div>`;
+    if (nx) strips += `<div class="ev-strip sb"><span class="k">เตรียม</span>${nx.r.size ? JFX.art(nx.r.size) : ''}${nx.r.move ? JFX.moveArt(nx.r.move) : ''}<span><b>${esc(JFX.cmdText(nx.r) || 'เรียก')}</b> ${esc(nx.r.note)}<small>${esc(nx.g.seg + ' · ' + nx.g.cue)}</small></span></div>`;
+    body = `<h2 class="ev-h">กล้อง ${cam}</h2>${nowLine}${strips}${gs.length ? `<h3 class="ev-sub">คิวของกล้อง ${cam} (${mine.length})</h3>${cueList(cam) || '<p class="ev-hint">ยังไม่มีคิวของกล้องนี้</p>'}` : empty}`;
+  } else {
+    body = `${nowLine}<div class="ev-card"><b>${role === 'insert' ? 'คุณเก็บภาพ insert' : 'เลือกหน้าที่ของคุณด้านบน'}</b><p class="ev-hint">ภาพ insert ติ๊กในแท็บ Shot List ส่วนคิวด้านล่างไว้ดูว่าโชว์อยู่ช่วงไหน</p><button class="btn" data-mode="shots">ไป Shot List</button></div>${gs.length ? cueList(0) : ''}`;
+  }
+  setHtml($('#ev-body'), body);
+
+  // สั่งกล้องเอง + จัดหน้าที่ (เฉพาะผู้กำกับ)
+  if (role === 'dir' || (!hasDirector() && role === '')) {
+    const camsHtml = camList().map(c => `<button class="ev-opt cam" data-ev="cam" data-cam="${c}" aria-pressed="${EV.cams.has(c)}">${c}</button>`).join('')
+      + `<button class="ev-opt cam" data-ev="camall" aria-pressed="${EV.cams.size === camList().length}">ทุกกล้อง</button>`;
+    const sizes = Object.entries(JFX.SIZES).map(([k, t]) => `<button class="ev-opt sz" data-ev="size" data-v="${k}" aria-pressed="${EV.size === k}">${JFX.art(k)}${k}<small>${t}</small></button>`).join('')
+      + `<button class="ev-opt sz" data-ev="size" data-v="" aria-pressed="${!EV.size}">${JFX.art('')}ไม่ระบุ<small>เรียกเฉยๆ</small></button>`;
+    const moves = Object.entries(JFX.MOVES).map(([k, m]) => `<button class="ev-opt sz" data-ev="move" data-v="${k}" aria-pressed="${EV.move === k}">${JFX.moveArt(k)}${m[0]}<small>${m[1]}</small></button>`).join('')
+      + `<button class="ev-opt sz" data-ev="move" data-v="" aria-pressed="${!EV.move}">${JFX.moveArt('')}นิ่ง<small>ไม่ขยับ</small></button>`;
+    const calls = Object.values(sh.calls || {}).sort((a, b) => b.at - a.at);
+    setHtml($('#ev-call'), `<details class="ev-card ev-manual" ${jget('jfsl:evmanual', false) ? 'open' : ''} id="ev-manual"><summary><b>สั่งกล้องเอง</b></summary>
+      <div class="ev-lbl">กล้อง</div><div class="ev-row">${camsHtml}</div>
+      <div class="ev-lbl">ขนาดภาพ</div><div class="ev-row">${sizes}</div>
+      <div class="ev-lbl">การเคลื่อนกล้อง</div><div class="ev-row">${moves}</div>
+      <div class="ev-lbl"><label for="ev-note">โน้ต</label></div><input id="ev-note" class="ev-note" maxlength="120" value="${esc(EV.note)}" placeholder="เช่น เน้นวาทยกร" autocomplete="off">
+      <div class="ev-row" style="margin-top:6px">${PRESETS_EV.map(p => `<button class="ev-preset" data-ev="preset" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+      <div class="ev-go"><button class="ev-gobtn ev-send" data-ev="send" ${EV.cams.size ? '' : 'disabled'}>ส่งคำสั่ง</button><button class="ev-gobtn" data-ev="urgent" style="flex:0 0 auto;padding:0 18px" ${EV.cams.size ? '' : 'disabled'}>ด่วน</button></div>
+      ${calls.length ? `<ul class="ev-status">${calls.map(c => `<li><b>กล้อง ${c.cam}</b> ${cmdLine(c)}<span class="${c.ack ? 'ok' : 'wait'}">${c.ack ? `รับทราบ ${((c.ack - c.at) / 1000).toFixed(1)} วิ` : 'รอรับทราบ'}</span></li>`).join('')}</ul>` : ''}
+      </details>`);
+    const roleOpts = [['', '—'], ['insert', 'insert'], ...camList().map(c => ['cam' + c, `กล้อง ${c}`]), ['dir', 'ผู้กำกับ']];
+    setHtml($('#ev-roles'), `<details class="ev-card" id="ev-rolesbox" ${jget('jfsl:evroles', false) ? 'open' : ''}><summary><b>จัดหน้าที่ทีม</b> <small>(${members().length} คนที่เคยเปิดแอปงานนี้)</small></summary>
+      <ul class="ev-people">${members().map(m => `<li>${avatar(m, 'sm')}<span>${esc(m.name)}</span><select data-role-user="${esc(m.userId)}" aria-label="หน้าที่ของ ${esc(m.name)}">${roleOpts.map(([v, t]) => `<option value="${v}" ${(sh.roles[m.userId] || '') === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></li>`).join('')}</ul>
+      <p class="ev-hint">คนที่ยังไม่อยู่ในรายชื่อ ให้เปิดลิงก์งานในไลน์ก่อนหนึ่งครั้ง</p></details>`);
+  } else { setHtml($('#ev-call'), ''); setHtml($('#ev-roles'), ''); }
+}
+
+/* จอกระพริบของกล้องไลฟ์ ขึ้นทุกโหมด (แม้อยู่ในแท็บ Shot List) จนกว่าจะกดรับทราบ */
+function renderCamCall() {
+  const el = $('#evcall'); if (!el) return;
+  const cam = myCam(), c = cam && S.server.calls && S.server.calls[cam];
+  if (!c || c.ack) { el.hidden = true; el.innerHTML = ''; el.dataset.id = ''; return; }
+  if (el.dataset.id === String(c.id) && !el.hidden) return;
+  const m = JFX.MOVES[c.move];
+  el.className = 'evcall' + (c.urgent ? ' urgent' : '');
+  el.innerHTML = `<div class="tag">${c.label ? 'ถึงคิวแล้ว' : c.urgent ? 'เรียกด่วน' : 'มีคำสั่ง'}</div><div class="cno">กล้อง ${cam}</div>
+    <div class="cards">${c.size ? `<div class="card">${JFX.art(c.size)}${c.size}<small>${JFX.SIZES[c.size]}</small></div>` : ''}${m ? `<div class="card mvc">${JFX.moveArt(c.move)}${m[0]}<small>${m[1]}</small></div>` : ''}</div>
+    ${c.note ? `<div class="nt">${esc(c.note)}</div>` : ''}<div class="meta">${esc(c.label || 'จากผู้กำกับ ' + (c.by || ''))}</div>
+    <button class="ack" data-ev="ack" data-cam="${cam}" data-id="${c.id}">รับทราบ</button>`;
+  el.dataset.id = c.id; el.hidden = false;
+  if (S.evCallShown !== c.id && navigator.vibrate) { try { navigator.vibrate(c.urgent ? [300, 120, 300, 120, 300] : [250, 100, 250]); } catch (e) { /* ignore */ } }
+  S.evCallShown = c.id;
+}
+
+async function onEventClick(t) {
+  const a = t.dataset.ev;
+  if (a === 'go' || a === 'back' || a === 'seed') { t.disabled = true; await showOp(a); t.disabled = false; }
+  else if (a === 'reset') {
+    if (Date.now() - EV.resetAt > 4000) { EV.resetAt = Date.now(); renderEventList(); setTimeout(renderEventList, 4100); return; }
+    EV.resetAt = 0; await showOp('reset');
+  }
+  else if (a === 'ack') { t.disabled = true; const r = await showOp('ack', { cam: +t.dataset.cam, id: +t.dataset.id }); if (!r.ok) t.disabled = false; }
+  else if (a === 'live') openUrl(S.event.live && S.event.live.url);
+  else if (a === 'cam') { const c = +t.dataset.cam; EV.cams.has(c) ? EV.cams.delete(c) : EV.cams.add(c); renderEventList(); }
+  else if (a === 'camall') { EV.cams = EV.cams.size === camList().length ? new Set() : new Set(camList()); renderEventList(); }
+  else if (a === 'size') { EV.size = t.dataset.v; renderEventList(); }
+  else if (a === 'move') { EV.move = t.dataset.v; renderEventList(); }
+  else if (a === 'preset') { EV.note = t.dataset.v; const n = $('#ev-note'); if (n) n.value = EV.note; }
+  else if (a === 'send' || a === 'urgent') {
+    const cams = [...EV.cams].sort((x, y) => x - y);
+    const r = await showOp('call', { cams, size: EV.size, move: EV.move, note: EV.note, urgent: a === 'urgent' });
+    if (r.ok) toast(`ส่งให้กล้อง ${cams.join(', ')} แล้ว`);
+  }
+}
+
 /* ---------- toast ---------- */
 let toastTimer = 0;
 function toast(msg, label, fn, ms = 5000) {
@@ -689,6 +887,8 @@ function toast(msg, label, fn, ms = 5000) {
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
   const t = e.target.closest('button,[data-go]'); if (!t) return;
+  if (t.dataset.ev) { onEventClick(t); return; }
+  if (t.dataset.mode) { S.mode = t.dataset.mode; jset('jfsl:mode:' + S.slug, S.mode); S.lastShotsHtml = ''; update(); scrollTo(0, 0); return; }
   const act = t.dataset.act, id = t.dataset.id;
   if (act === 'mark') {
     const markId = uid(); // จับเวลาทันทีที่กด ก่อนเปิดหน้าใส่โน้ต
@@ -733,9 +933,15 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => {
   const i = e.target;
+  if (i.dataset && i.dataset.roleUser) { showOp('role', { userId: i.dataset.roleUser, role: i.value }).then(() => { if (i.dataset.roleUser === (S.user && S.user.userId)) { S.mode = ''; update(); } }); return; }
   if (i.dataset && i.dataset.list) { const l = jget(K.list(S.slug), {}); l[i.dataset.list] = i.checked; jset(K.list(S.slug), l); }
 });
-document.addEventListener('toggle', e => { if (e.target.id === 'rules') jset(K.rules(S.slug), e.target.open); }, true);
+document.addEventListener('toggle', e => {
+  if (e.target.id === 'rules') jset(K.rules(S.slug), e.target.open);
+  if (e.target.id === 'ev-manual') jset('jfsl:evmanual', e.target.open);
+  if (e.target.id === 'ev-rolesbox') jset('jfsl:evroles', e.target.open);
+}, true);
+document.addEventListener('input', e => { if (e.target.id === 'ev-note') EV.note = e.target.value; });
 
 /* ---------- boot ---------- */
 function slugFromUrl() {
@@ -791,7 +997,7 @@ async function boot() {
   renderEventShell();
   update();
   sync();
-  setInterval(() => { if (!document.hidden) sync(); }, POLL_MS);
+  setInterval(() => { if (!document.hidden && Date.now() - S.lastPoll >= pollMs()) sync(); }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
   window.addEventListener('online', () => { S.net = 'unknown'; sync(); });
   window.addEventListener('offline', () => { S.net = 'down'; updateStatus(); });

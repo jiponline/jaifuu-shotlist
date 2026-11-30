@@ -155,7 +155,7 @@ const demoApi = {
   out(slug, db) {
     const marks = db.marks.filter(m => !m.deleted).sort((a, b) => (a.time < b.time ? -1 : 1));
     return { ok: true, event: slug, ticks: db.ticks, members: db.members, marks, rundown: db.rundown || [], roles: db.roles || {},
-      cur: typeof db.cur === 'number' ? db.cur : -1, calls: db.calls || {}, live: db.live || '', serverTime: new Date().toISOString() };
+      cur: typeof db.cur === 'number' ? db.cur : -1, calls: db.calls || {}, live: db.live || '', store: db.store || null, serverTime: new Date().toISOString() };
   },
   async state(slug) {
     await sleep(120); if (S.demoOffline) throw new Error('offline');
@@ -186,6 +186,7 @@ const demoApi = {
       else if (op === 'reset') { db.cur = -1; db.calls = {}; }
       else if (op === 'call') (body.cams || []).forEach((c, i) => send(c, body.size || '', body.move || '', body.note || '', body.urgent, null, '', i));
       else if (op === 'ack') { const c = db.calls[body.cam]; if (!c || c.id !== body.id) return { ok: false, message: 'คำสั่งนี้เก่าแล้ว' }; c.ack = c.ack || t; }
+      else if (op === 'store') { const folder = String(body.folder || '').trim().slice(0, 200), name = String(body.name || '').trim().slice(0, 120); db.store = folder || name ? { folder, name } : null; }
       else if (op === 'times') { const gs = JF.groups(db.rundown); (body.times || []).forEach((x, k) => { const g = gs[body.from + k]; if (g) g.rows.forEach(r => { r.at = Math.round(x * 10) / 10; }); }); }
       else if (op === 'live') { let u = String(body.url || '').trim().replace(/\/+$/, ''); if (u && !/^https?:\/\//i.test(u)) u = 'http://' + u; if (u && !/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(u)) return { ok: false, message: 'ที่อยู่ไม่ถูกต้อง ใส่แบบ 192.168.1.50' }; if (/^http:\/\/[^:]+$/i.test(u)) u += ':8080'; db.live = u; }
       else if (op === 'seed') db.rundown = DEMO_RUNDOWN.map(r => ({ seg: r[0], cue: r[1], cam: r[2], size: r[3], move: r[4], note: r[5] }));
@@ -208,6 +209,7 @@ const demoApi = {
         const t = db.ticks[op.shotId] || { done: false, takes: 0, assignee: null, by: null, doneAt: null, updatedAt: null };
         if (op.type === 'done') { const v = !!op.value; if (t.done !== v) { t.done = v; t.by = { ...user }; t.doneAt = v ? now : null; } }
         else if (op.type === 'takes') t.takes = Math.max(0, (t.takes || 0) + (op.value | 0));
+        else if (op.type === 'files') t.files = String(op.value || '').trim().slice(0, 300);
         else if (op.type === 'assign') {
           if (!op.value) t.assignee = null;
           else { const m = db.members.find(x => x.userId === op.value); if (!m) { rejected.push({ opId: op.opId, reason: 'ไม่พบสมาชิก' }); continue; } t.assignee = { userId: m.userId, name: m.name }; }
@@ -231,13 +233,14 @@ const memberOf = id => members().find(m => m.userId === id);
 
 function viewOf(shotId) {
   const b = S.server.ticks[shotId] || {};
-  const v = { done: !!b.done, takes: b.takes || 0, by: b.by || null, doneAt: b.doneAt || null, assignee: b.assignee || null, pending: false };
+  const v = { done: !!b.done, takes: b.takes || 0, by: b.by || null, doneAt: b.doneAt || null, assignee: b.assignee || null, files: b.files || '', pending: false };
   for (const op of S.queue) {
     if (op.event !== S.slug || op.shotId !== shotId) continue;
     v.pending = true;
     if (op.type === 'done') { if (v.done !== op.value) { v.done = op.value; v.by = S.user; v.doneAt = new Date(op.at).toISOString(); } }
     else if (op.type === 'takes') v.takes = Math.max(0, v.takes + op.value);
     else if (op.type === 'assign') v.assignee = op.value ? (memberOf(op.value) || { userId: op.value, name: '…' }) : null;
+    else if (op.type === 'files') v.files = op.value || '';
   }
   if (v.assignee) { const m = memberOf(v.assignee.userId); if (m) v.assignee = { ...v.assignee, picture: m.picture, name: v.assignee.name || m.name }; }
   return v;
@@ -281,7 +284,7 @@ function scheduleFlush() { clearTimeout(flushTimer); flushTimer = setTimeout(flu
 function applyServer(st) {
   if (!st || st.event !== S.slug) return;
   S.server = { ticks: st.ticks || {}, members: st.members || [], marks: st.marks || [],
-    rundown: st.rundown || [], roles: st.roles || {}, cur: typeof st.cur === 'number' ? st.cur : -1, calls: st.calls || {}, live: st.live || '' };
+    rundown: st.rundown || [], roles: st.roles || {}, cur: typeof st.cur === 'number' ? st.cur : -1, calls: st.calls || {}, live: st.live || '', store: st.store || null };
   jset(K.state(S.slug), S.server);
 }
 
@@ -330,7 +333,7 @@ async function sync() {
     await flush();
     if (!S.flushing) {
       const st = await api.state(S.slug);
-      if (st.ok) { applyServer(st); S.lastSync = Date.now(); S.net = 'ok'; }
+      if (st.ok) { applyServer(st); S.lastSync = Date.now(); S.net = 'ok'; if (urlParam('export') === 'md' && !S.exported) { S.exported = true; setTimeout(() => { update(); exportMd(); }, 300); } }
     }
   } catch (e) { S.net = 'down'; }
   finally { S.syncing = false; update(); }
@@ -478,6 +481,7 @@ function renderEventShell() {
      <div class="rules">${(ev.notes || []).map(r => Array.isArray(r) ? `<div class="rule"><b>${esc(r[0])}</b><span>${esc(r[1] || '')}</span></div>` : `<div class="rule"><span>${esc(r)}</span></div>`).join('')}</div>
      ${ev.spec && ev.spec.length ? `<table class="spec">${ev.spec.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>` : ''}
     </details>` : ''}
+    <section class="storebox" id="storebox"></section>
     <div id="shots"></div>
     <section class="sec" id="sec-marks"><h2>เวลาที่จดไว้</h2>
      <p class="lead">กดปุ่ม "จดเวลา" มุมขวาล่างตอนมีจังหวะสำคัญ เวลามาจากนาฬิกามือถือ (ตั้งเวลากล้องให้ตรงกับมือถือไว้แล้ว) ถ้าจด "จุดเริ่มไลฟ์" ไว้ จะคำนวณเวลาในไฟล์ไลฟ์ให้ด้วย</p>
@@ -488,7 +492,7 @@ function renderEventShell() {
     ${ev.checkout && ev.checkout.length ? `<section class="sec" id="sec-out"><h2>ก่อนกลับจากงาน</h2><div class="list">${listHtml(ev.checkout, 'o')}</div></section>` : ''}
     <section class="sec foot">
      <span>ช็อตที่ติ๊กซิงก์กับ Google Sheet ของทีม ประวัติทุกการเปลี่ยนแปลงอยู่ในแท็บ log</span>
-     <span><button class="btn" data-act="sync">ซิงก์ตอนนี้</button>${!DEMO && !liff.isInClient() ? ' <button class="btn" data-act="logout">ออกจากระบบ</button>' : ''}</span>
+     <span><button class="btn primary" data-act="mdexport">Export .md</button> <button class="btn" data-act="mdcopy">คัดลอก .md</button> <button class="btn" data-act="sync">ซิงก์ตอนนี้</button>${!DEMO && !liff.isInClient() ? ' <button class="btn" data-act="logout">ออกจากระบบ</button>' : ''}</span>
     </section>
     </div>
    </div></main>
@@ -531,6 +535,13 @@ function marksText() {
   return lines.join('\n');
 }
 const msheet = $('#msheet');
+$('#fform').addEventListener('submit', e => { e.preventDefault(); saveFiles($('#f-files').value); });
+$('#fsheet').addEventListener('click', e => {
+  if (e.target === $('#fsheet')) return $('#fsheet').close();
+  const b = e.target.closest('[data-fact]'); if (!b) return;
+  if (b.dataset.fact === 'close') $('#fsheet').close();
+  else if (b.dataset.fact === 'rule') { const s = S.event.shots.find(x => x.id === filesFor); const f = $('#f-files'); f.value = (f.value.trim() ? f.value.trim() + ', ' : '') + fileName(s); f.focus(); }
+});
 let editing = null;
 function openMark(mid, fresh) {
   const m = viewMarks().find(x => x.markId === mid); if (!m) return;
@@ -582,6 +593,105 @@ function filtered(sec) {
   });
 }
 
+/* ---------- ที่เก็บไฟล์ + ชื่อไฟล์ ---------- */
+// กฎของงาน: ผู้กำกับตั้งในแอป (เก็บใน Sheet) ถ้ายังไม่ตั้ง ใช้ค่า "files" ในไฟล์งาน
+const DEF_NAME = ''; // ไม่มีชื่อเริ่มต้น: ผู้กำกับค่อยกำหนดเองถ้าต้องการ
+const storeOf = () => (S.server && S.server.store) || (S.event && S.event.files) || {};
+const ymd = () => ((S.event && S.event.date) || new Date().toISOString().slice(0, 10)).replace(/-/g, '');
+function fileName(s, v) {
+  const tpl = storeOf().name || DEF_NAME;
+  if (!tpl) return '';
+  return tpl.replace(/\{date\}/g, ymd()).replace(/\{shot\}/g, s.id).replace(/\{event\}/g, S.slug)
+    .replace(/\{take\}/g, String(Math.max(1, (v || viewOf(s.id)).takes || 0)).padStart(2, '0'));
+}
+function storeHtml() {
+  const st = storeOf(), dir = isDirector();
+  if (S.storeEdit && dir) return `<h2>ที่เก็บไฟล์ของงานนี้</h2>
+    <label class="fld"><span>เก็บที่</span><input id="st-folder" maxlength="200" autocomplete="off" value="${esc(st.folder || '')}" placeholder="เช่น SSD JAIFUU-01 / 20261129_Handbell / CAM2"></label>
+    <label class="fld"><span>ตั้งชื่อไฟล์</span><input id="st-name" maxlength="120" autocomplete="off" value="${esc(st.name || '')}" placeholder="เว้นว่างได้ เช่น {date}_CAM2_{shot}_T{take}"></label>
+    <p class="lead">ใช้ได้: {date} วันที่งาน · {shot} รหัสช็อต · {take} เลขเทค · {event} รหัสงาน</p>
+    <div class="row-btn"><button class="btn" data-act="storecancel">ยกเลิก</button><button class="btn primary" data-act="storesave">บันทึก</button></div>`;
+  return `<h2>ที่เก็บไฟล์ของงานนี้</h2>
+    <p><b>เก็บที่:</b> ${st.folder ? esc(st.folder) : '<span class="mute">ยังไม่ได้กำหนด</span>'}<br><b>ตั้งชื่อไฟล์:</b> ${st.name ? `<code>${esc(st.name)}</code>` : '<span class="mute">ยังไม่ได้กำหนด</span>'}</p>
+    <p class="lead">ถ่ายเสร็จแล้วแตะ "ไฟล์" ใต้ช็อต ใส่ชื่อไฟล์จริงจากกล้อง (เช่น C0012.MP4) แล้ว Export .md ส่งให้คนตัดต่อ</p>
+    ${dir ? '<button class="btn" data-act="storeedit">กำหนดที่เก็บ/ชื่อไฟล์</button>' : ''}`;
+}
+let filesFor = '';
+function openFiles(id) {
+  const s = S.event.shots.find(x => x.id === id); if (!s) return;
+  const v = viewOf(id), st = storeOf(); filesFor = id;
+  $('#f-shot').textContent = s.title;
+  const fn = fileName(s, v);
+  $('#f-rule').innerHTML = `เก็บที่: <b>${esc(st.folder || 'ยังไม่ได้กำหนด')}</b>${fn ? `<br>ตั้งชื่อ: <code>${esc(fn)}</code>` : ''}`;
+  $('[data-fact=rule]').hidden = !fn;
+  $('#f-files').value = v.files || '';
+  const fs = $('#fsheet'); if (fs.showModal) fs.showModal(); else fs.setAttribute('open', '');
+}
+function saveFiles(val) {
+  const v = viewOf(filesFor), val2 = String(val || '').trim().slice(0, 300);
+  if (val2 !== (v.files || '')) enqueue('files', filesFor, val2);
+  $('#fsheet').close();
+}
+
+/* ---------- Export .md (ให้คนตัดต่อ / Claude ใช้ต่อ) ---------- */
+const mdc = s => String(s == null ? '' : s).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+function buildMd() {
+  const ev = S.event, st = storeOf(), shots = ev.shots || [], marks = viewMarks();
+  const done = shots.filter(s => viewOf(s.id).done).length;
+  const L = [`# Shot List · ${ev.title}`, ''];
+  L.push(`- รหัสงาน: \`${S.slug}\``);
+  if (ev.client) L.push(`- ลูกค้า: ${ev.client}`);
+  if (ev.date) L.push(`- วันที่งาน: ${ev.date}`);
+  L.push(`- ส่งออกเมื่อ: ${new Date().toLocaleString('sv-SE').slice(0, 16)}`, `- ถ่ายแล้ว: ${done}/${shots.length}`, '');
+  L.push('## ที่เก็บไฟล์', '', `- เก็บที่: ${st.folder || '(ยังไม่ได้กำหนด)'}`, `- กฎตั้งชื่อ: ${st.name ? '`' + st.name + '`' : '(ยังไม่ได้กำหนด)'}`, '');
+  if (shots.length) {
+    L.push('## ช็อต', '');
+    for (const sec of ev.sections || []) {
+      const items = shots.filter(s => s.sec === sec.id); if (!items.length) continue;
+      L.push(`### ${sec.name}`, '', '| รหัส | ช็อต | ความสำคัญ | สถานะ | เทค | ชื่อตามกฎ | ไฟล์จริง | ถ่ายโดย | เวลา | วิธีถ่าย |', '|---|---|---|---|---|---|---|---|---|---|');
+      for (const s of items) {
+        const v = viewOf(s.id);
+        L.push(`| ${mdc(s.id)} | ${mdc(s.title)} | ${mdc(PRI[s.pri] || '')} | ${v.done ? 'ถ่ายแล้ว' : 'ยังไม่ถ่าย'} | ${v.takes} | ${mdc(fileName(s, v))} | ${mdc(v.files)} | ${mdc(v.done && v.by ? v.by.name : '')} | ${v.done && v.doneAt ? mdc(fmtTime(v.doneAt)) : ''} | ${mdc(s.how)} |`);
+      }
+      L.push('');
+    }
+    const miss = shots.filter(s => s.pri === 1 && !viewOf(s.id).done);
+    L.push('## ช็อตต้องมีที่ยังขาด', '', ...(miss.length ? miss.map(s => `- ${s.id} ${s.title}`) : ['- ครบแล้ว']), '');
+  }
+  if (marks.length) {
+    L.push('## เวลาที่จดไว้', '', '| เวลา | ในไฟล์ไลฟ์ | เลข | โน้ต | จุดเริ่มไลฟ์ | จดโดย |', '|---|---|---|---|---|---|');
+    marks.forEach(m => L.push(`| ${hms(m.time)} | ${mdc(offsetOf(m, marks) || '')} | ${mdc(m.num)} | ${mdc(m.note)} | ${m.kind === 'start' ? 'ใช่' : ''} | ${mdc(m.by ? m.by.name : '')} |`));
+    L.push('');
+  }
+  const gs = JFX.groups(S.server.rundown || []);
+  if (gs.length) {
+    L.push('## คิว Event list', '', '| ช่วง | คิว | เวลาในเพลง | ภาพออก | คำสั่งกล้อง |', '|---|---|---|---|---|');
+    gs.forEach(g => {
+      const r0 = g.rows.find(r => typeof r.at === 'number'), pg = g.rows.find(r => r.pgm);
+      L.push(`| ${mdc(g.seg)} | ${mdc(g.cue)} | ${r0 ? mss(r0.at * 1000) : ''} | ${pg ? 'กล้อง ' + pg.pgm + (pg.mix ? ' (Mix)' : '') : ''} | ${mdc(g.rows.map(r => `กล้อง ${r.cam} ${JFX.shortText(r)}${r.note ? ' ' + r.note : ''}`).join(' / '))} |`);
+    });
+    L.push('');
+  }
+  return L.join('\n');
+}
+async function copyText(text, msg) {
+  try { await navigator.clipboard.writeText(text); toast(msg); }
+  catch (e) { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast(msg); } catch (x) { toast('คัดลอกไม่ได้'); } ta.remove(); }
+}
+function exportMd() {
+  const name = `${S.slug}_shotlist_${new Date().toISOString().slice(0, 10)}.md`, text = buildMd();
+  if (!DEMO && liff.isInClient()) { // แอป LINE ดาวน์โหลดไฟล์ไม่ได้: คัดลอกไว้ แล้วเปิดในเบราว์เซอร์ให้ดาวน์โหลด
+    copyText(text, 'คัดลอก Markdown แล้ว กำลังเปิดเบราว์เซอร์เพื่อดาวน์โหลดไฟล์');
+    liff.openWindow({ url: selfUrl() + (selfUrl().includes('?') ? '&' : '?') + 'export=md', external: true });
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  toast('ดาวน์โหลด ' + name + ' แล้ว');
+}
+
 function shotHtml(s) {
   const v = viewOf(s.id), me = S.user && S.user.userId;
   const mine = v.assignee && v.assignee.userId === me;
@@ -599,6 +709,7 @@ function shotHtml(s) {
     <div class="tags"><span class="tag p${s.pri}">${PRI[s.pri] || ''}</span>${SIZE[s.size] ? `<span class="tag">${SIZE[s.size]}</span>` : ''}${s.dur && s.dur !== '—' ? `<span class="tag">${esc(s.dur)}</span>` : ''}${fmt}</div>
     <div class="row2">${asg}<span class="cnt"><button data-act="minus" data-id="${esc(s.id)}" aria-label="ลดจำนวนเทค" ${v.takes ? '' : 'disabled'}>−</button><output>${v.takes} เทค</output><button data-act="plus" data-id="${esc(s.id)}" aria-label="เพิ่มจำนวนเทค">+</button></span></div>
     ${who}
+    <button class="filebtn${v.files ? ' set' : ''}" data-act="files" data-id="${esc(s.id)}"><span class="k">ไฟล์</span><span>${v.files ? esc(v.files) : fileName(s, v) ? 'ตั้งชื่อ ' + esc(fileName(s, v)) + ' · แตะใส่ไฟล์จริง' : 'แตะใส่ชื่อไฟล์'}</span></button>
    </div></article>`;
 }
 
@@ -614,6 +725,7 @@ function update() {
     html += '</section>';
   }
   if (html !== S.lastShotsHtml) { $('#shots').innerHTML = html; S.lastShotsHtml = html; }
+  const sb = $('#storebox'), sbh = storeHtml(); if (sb && sb.dataset.h !== sbh) { sb.innerHTML = sbh; sb.dataset.h = sbh; }
   const mh = marksHtml(), mb = $('#marks');
   if (mb && mb.dataset.h !== mh) { mb.innerHTML = mh; mb.dataset.h = mh; }
   svgSeq = 0;
@@ -1033,6 +1145,16 @@ document.addEventListener('click', e => {
   else if (act === 'plus' || act === 'minus') { if (act === 'plus' || viewOf(id).takes > 0) enqueue('takes', id, act === 'plus' ? 1 : -1); }
   else if (act === 'assign') openAssign(id);
   else if (act === 'share') share();
+  else if (act === 'files') openFiles(id);
+  else if (act === 'storeedit') { S.storeEdit = true; S.lastShotsHtml = ''; update(); const i = $('#st-folder'); if (i) i.focus(); }
+  else if (act === 'storecancel') { S.storeEdit = false; update(); }
+  else if (act === 'storesave') {
+    showOp('store', { folder: $('#st-folder').value, name: $('#st-name').value }).then(r => {
+      if (r.ok) { S.storeEdit = false; S.lastShotsHtml = ''; update(); toast('บันทึกกฎที่เก็บไฟล์แล้ว ทุกคนเห็นเหมือนกัน'); }
+    });
+  }
+  else if (act === 'mdexport') exportMd();
+  else if (act === 'mdcopy') copyText(buildMd(), 'คัดลอก Markdown แล้ว');
   else if (act === 'quick') {
     const name = ($('#qs-name') && $('#qs-name').value.trim()) || 'งานหน้างาน', d = new Date();
     const ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');

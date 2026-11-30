@@ -24,6 +24,19 @@
   <button class="sheet-close" value="cancel">ปิด</button>
  </form>
 </dialog>
+<dialog id="fsheet" aria-labelledby="f-title">
+ <form class="sheet-in" id="fform">
+  <h2 id="f-title">ไฟล์ของช็อต</h2>
+  <p id="f-shot" class="sheet-shot"></p>
+  <p id="f-rule" class="f-rule"></p>
+  <label class="fld"><span>ไฟล์จริง</span><textarea id="f-files" rows="3" maxlength="300" autocomplete="off" placeholder="เช่น CAM2 การ์ด A: C0012.MP4, C0013.MP4"></textarea></label>
+  <div class="row-btn">
+   <button type="button" class="btn" data-fact="rule">ใช้ชื่อตามกฎ</button>
+   <button type="button" class="btn" data-fact="close">ปิด</button>
+   <button type="submit" class="btn primary">บันทึก</button>
+  </div>
+ </form>
+</dialog>
 <dialog id="msheet" aria-labelledby="m-title">
  <form class="sheet-in" id="mform">
   <h2 id="m-title">จดเวลา <span id="m-time" class="m-time"></span></h2>
